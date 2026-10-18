@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Figure Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], input[type=text], textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.small { padding: 3px 9px; font-size: 13px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(320px, 500px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    input[type=range] { width: 140px; }
+    input[type=text].wide, textarea.wide { width: 100%; }
+    .stats { color: var(--muted); font-size: 13px; }
+    .stats b { color: var(--ink); }
+    #error { color: var(--warn); }
+    #entries { display: grid; gap: 10px; }
+    .entry { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; grid-template-columns: 84px 1fr; gap: 10px; }
+    .entry.dragging { opacity: .4; }
+    .entry.drop-before { box-shadow: 0 -3px 0 0 var(--ink); }
+    .entry.drop-after { box-shadow: 0 3px 0 0 var(--ink); }
+    .grip { cursor: grab; user-select: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: #faf7f3; }
+    .grip:active { cursor: grabbing; }
+    .entry .thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; background: #eee; display: block; }
+    .entry .nothumb { width: 84px; height: 84px; border-radius: 6px; border: 1px dashed var(--line); color: var(--muted); font-size: 12px; display: grid; place-items: center; text-align: center; }
+    .entry .fields { display: grid; gap: 6px; min-width: 0; }
+    .entry textarea { min-height: 56px; resize: vertical; font-size: 14px; }
+    .entry input[type=text], .entry textarea { width: 100%; padding: 5px 8px; }
+    .entry .ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .entry .ctl select { padding: 2px 6px; font-size: 12.5px; }
+    .entry .num { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+    .hint { color: var(--muted); font-size: 13px; padding: 18px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; }
+    #preview { display: flex; flex-direction: column; align-items: center; }
+    .sheet { width: 100%; max-width: 400px; }
+    .sheet canvas { display: block; width: 100%; height: auto; background: #fff; image-rendering: pixelated; }
+    .sheet.first canvas { box-shadow: 0 -2px 14px rgba(0,0,0,.18); }
+    .sheet.mid canvas, .sheet.last canvas { box-shadow: none; }
+    .sheet.only canvas { box-shadow: 0 -2px 14px rgba(0,0,0,.18); }
+    .sheet.tail canvas { box-shadow: 0 6px 14px rgba(0,0,0,.18); }
+    .cap { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0 22px; }
+    .empty { color: var(--muted); padding: 40px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Figure Printer</h1>
+    <button id="print" class="primary">Print</button>
+    <button id="undo" disabled title="Undo the last change (Ctrl+Z)">↶ Undo</button>
+    <button id="redo" disabled title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    <button id="addImages">Add images…</button>
+    <input type="file" id="imageFile" accept="image/*" multiple hidden>
+    <button id="addText">Add text block</button>
+    <button id="saveFile" title="Download this layout, images included, as a file">Save…</button>
+    <button id="openFile" title="Open a saved layout">Open…</button>
+    <button id="savePng" title="Save the preview as a picture">Save PNG…</button>
+    <input type="file" id="projectFile" accept=".json,application/json" hidden>
+    <button id="clear">Clear all</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <div id="entries"></div>
+
+      <fieldset>
+        <legend>Whole print</legend>
+        <div class="row"><input type="text" id="heading" class="wide" placeholder="Heading at the top (optional)"></div>
+        <div class="row"><input type="text" id="endnote" class="wide" placeholder="Note at the end (optional)"></div>
+        <div class="row">
+          <label><input type="checkbox" id="cutEach"> Cut after every entry</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Captions</legend>
+        <div class="row">
+          <label>Text size
+            <select id="textSize">
+              <option value="B1">Small (Font B)</option>
+              <option value="A1" selected>Normal</option>
+              <option value="A2">2&times; Large</option>
+            </select>
+          </label>
+          <label>Align
+            <select id="textAlign"><option value="left">Left</option><option value="center">Centre</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Numbering
+            <select id="numbering">
+              <option value="">None</option>
+              <option value="Fig. {n}" selected>Fig. 1</option>
+              <option value="Figure {n}">Figure 1</option>
+              <option value="Plate {n}">Plate 1</option>
+              <option value="{n}.">1.</option>
+              <option value="[{n}]">[1]</option>
+            </select>
+          </label>
+          <span class="stats">Counts images only; goes in front of the title.</span>
+        </div>
+        <div class="row">
+          <label>Title
+            <select id="titleStyle"><option value="bold" selected>Bold</option><option value="plain">Plain</option></select>
+          </label>
+          <label>Citation
+            <select id="citeStyle"><option value="B" selected>Small (Font B)</option><option value="same">Same as description</option></select>
+          </label>
+        </div>
+        <div class="row"><span class="stats" id="cols"></span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Images</legend>
+        <div class="row">
+          <label>Preset
+            <select id="preset">
+              <option value="auto" selected>Auto (even darkness)</option>
+              <option value="standard">Standard</option>
+              <option value="lighter">Lighter</option>
+              <option value="lightest">Lightest</option>
+              <option value="crisp">Crisp (Atkinson)</option>
+              <option value="halftone">Halftone (ordered)</option>
+            </select>
+          </label>
+          <label>Place
+            <select id="align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Size <input type="range" id="sizePct" min="15" max="100" step="5" value="100"> <b id="sizeVal">100%</b></label>
+          <span class="stats" id="sizeMm"></span>
+        </div>
+        <div class="row">
+          <label>Ink target <input type="range" id="inkTarget" min="20" max="60" value="34"> <b id="inkVal">34%</b> <span class="stats">black dots (Auto only)</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Between entries</legend>
+        <div class="row">
+          <label>Divider
+            <select id="divider">
+              <option value="none">None</option>
+              <option value="rule" selected>Line</option>
+              <option value="dots">&middot; &middot; &middot;</option>
+              <option value="stars">* * *</option>
+            </select>
+          </label>
+          <label>Space <input type="number" id="gap" min="0" max="6" value="1"> lines</label>
+        </div>
+      </fieldset>
+
+      <div class="row"><button id="resetSettings" class="small" title="Put the caption, image and spacing settings back to their defaults">Reset settings to default</button></div>
+
+      <div class="stats" id="stats"></div>
+      <div id="error"></div>
+    </div>
+
+    <div><div id="preview"></div></div>
+  </div>
+
+  <script src="../text-printer/layout.js"></script>
+  <script src="../illustrated-printer/dither.js"></script>
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'figure-printer-v1';
+  const CHUNK = 3000;                               // preview canvas strip height in dots
+  const PITCH = FONTS.A.pitch;                      // images are cut to whole lines of the normal font
+  const SIZE_CHOICES = [100, 75, 50, 33, 25];
+  const MAX_IMG_SIDE = 1400;                        // stored pictures are shrunk to this; the printer only needs 576 dots
+
+  // ---- entries: { id, src, img, title, body, cite, size|null, dither|null } ----
+  let entries = [];
+  let nextId = 1;
+  const photoCache = new Map();
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not read that image.'));
+      img.src = src;
+    });
+  }
+
+  // shrink big photos so saving and printing stay light
+  async function shrink(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImage(url);
+      const k = Math.min(1, MAX_IMG_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);          // transparent PNGs print on white
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.88);
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  async function addImages(files) {
+    commitHistory();
+    let n = 0;
+    for (const f of files) {
+      if (!f.type.startsWith('image/')) continue;
+      try {
+        const src = await shrink(f);
+        entries.push({ id: nextId++, src, img: await loadImage(src), title: '', body: '', cite: '', size: null, dither: null });
+        n++;
+      } catch (e) { setStatus(e.message, 'error'); }
+    }
+    if (n) { renderList(); changed(true); setStatus(`Added ${n} image${n === 1 ? '' : 's'}. Fill in the captions.`, 'ok'); }
+  }
+
+  function addTextBlock() {
+    commitHistory();
+    entries.push({ id: nextId++, src: null, img: null, title: '', body: '', cite: '', size: null, dither: null });
+    renderList(); changed(true);
+    const last = $('entries').lastElementChild;
+    if (last) last.querySelector('input').focus();
+  }
+
+  function move(e, d) {
+    const i = entries.indexOf(e), j = i + d;
+    if (j < 0 || j >= entries.length) return;
+    commitHistory();
+    [entries[i], entries[j]] = [entries[j], entries[i]];
+    renderList(); changed(true);
+  }
+
+  // drag to reorder: the grip starts the drag, the card under the pointer shows a bar above or below it
+  let dragging = null;
+  const clearDropMarks = () => document.querySelectorAll('.drop-before,.drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+  function dropTarget(ev) {
+    const card = ev.target.closest && ev.target.closest('.entry');
+    if (!card) return null;
+    const r = card.getBoundingClientRect();
+    return { card, after: ev.clientY > r.top + r.height / 2 };
+  }
+  $('entries').addEventListener('dragover', (ev) => {
+    if (!dragging) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+    const t = dropTarget(ev);
+    clearDropMarks();
+    if (t && +t.card.dataset.id !== dragging.id) t.card.classList.add(t.after ? 'drop-after' : 'drop-before');
+  });
+  $('entries').addEventListener('drop', (ev) => {
+    if (!dragging) return;
+    ev.preventDefault();
+    const t = dropTarget(ev);
+    const moved = dragging;
+    dragging = null; clearDropMarks();
+    if (!t) return;
+    const target = entries.find((x) => x.id === +t.card.dataset.id);
+    if (!target || target === moved) return;
+    commitHistory();
+    entries = entries.filter((x) => x !== moved);
+    entries.splice(entries.indexOf(target) + (t.after ? 1 : 0), 0, moved);
+    renderList(); changed(true);
+  });
+
+  function renderList() {
+    const host = $('entries');
+    host.replaceChildren();
+    if (!entries.length) {
+      host.innerHTML = '<div class="hint">Add images (or drop them anywhere on this page). Each one gets a title, a description and a citation, printed under it in order, as one long strip.</div>';
+      return;
+    }
+    entries.forEach((e, i) => {
+      const d = document.createElement('div');
+      d.className = 'entry';
+      if (e.src) { const im = document.createElement('img'); im.className = 'thumb'; im.alt = ''; im.src = e.src; d.appendChild(im); }
+      else { const nt = document.createElement('div'); nt.className = 'nothumb'; nt.textContent = 'text only'; d.appendChild(nt); }
+      const f = document.createElement('div'); f.className = 'fields';
+      const title = document.createElement('input'); title.type = 'text'; title.placeholder = 'Title'; title.value = e.title;
+      const body = document.createElement('textarea'); body.placeholder = 'Description'; body.value = e.body;
+      const cite = document.createElement('input'); cite.type = 'text'; cite.placeholder = 'Citation (source, credit, year…)'; cite.value = e.cite;
+      title.addEventListener('input', () => { e.title = title.value; changed(); });
+      body.addEventListener('input', () => { e.body = body.value; changed(); });
+      cite.addEventListener('input', () => { e.cite = cite.value; changed(); });
+      const ctl = document.createElement('div'); ctl.className = 'ctl';
+      const grip = document.createElement('span'); grip.className = 'grip'; grip.textContent = '⠿'; grip.title = 'Drag to reorder';
+      grip.draggable = true;
+      grip.addEventListener('dragstart', (ev) => {
+        dragging = e;
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', 'entry');           // Firefox needs data to start a drag
+        ev.dataTransfer.setDragImage(d, 20, 20);
+        setTimeout(() => d.classList.add('dragging'), 0);
+      });
+      grip.addEventListener('dragend', () => { dragging = null; clearDropMarks(); d.classList.remove('dragging'); });
+      d.dataset.id = e.id;
+      const num = document.createElement('span'); num.className = 'num'; num.textContent = '#' + (i + 1);
+      ctl.append(grip, num);
+      if (e.src) {
+        const sz = document.createElement('select');
+        sz.innerHTML = '<option value="">Size: default</option>' + SIZE_CHOICES.map((s) => `<option value="${s}">${s}%</option>`).join('');
+        sz.value = e.size ?? ''; sz.addEventListener('change', () => { e.size = sz.value ? +sz.value : null; changed(); });
+        const dz = document.createElement('select');
+        dz.innerHTML = '<option value="">Dither: preset</option>' + Object.entries(DITHERS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+        dz.value = e.dither ?? ''; dz.addEventListener('change', () => { e.dither = dz.value || null; changed(); });
+        ctl.append(sz, dz);
+      }
+      const mk = (label, fn, dis) => { const b = document.createElement('button'); b.className = 'small'; b.textContent = label; b.disabled = !!dis; b.addEventListener('click', fn); return b; };
+      ctl.append(mk('↑', () => move(e, -1), i === 0), mk('↓', () => move(e, 1), i === entries.length - 1),
+        mk('Remove', () => { commitHistory(); entries = entries.filter((x) => x !== e); renderList(); changed(true); setStatus('Entry removed. Undo brings it back.'); }));
+      f.append(title, body, cite, ctl);
+      d.appendChild(f);
+      host.appendChild(d);
+    });
+  }
+
+  // ---- settings ----
+  const SETTINGS = ['heading', 'endnote', 'textSize', 'textAlign', 'numbering', 'titleStyle', 'citeStyle', 'preset', 'align', 'sizePct', 'inkTarget', 'divider', 'gap'];
+  // defaults are whatever the HTML starts with; the heading and end note are content, so they are left alone
+  const STYLE_SETTINGS = SETTINGS.filter((id) => id !== 'heading' && id !== 'endnote');
+  const DEFAULTS = Object.fromEntries(STYLE_SETTINGS.map((id) => [id, $(id).value]));
+  const DEFAULT_CUT = $('cutEach').checked;
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      for (const id of SETTINGS) if (s[id] != null) $(id).value = s[id];
+      if (s.cutEach != null) $('cutEach').checked = s.cutEach;
+      return s.entries || [];
+    } catch { return []; }
+  }
+  async function restoreEntries(list) {
+    for (const r of list) {
+      try {
+        const img = r.src ? await loadImage(r.src) : null;
+        entries.push({ id: nextId++, src: r.src || null, img, title: r.title || '', body: r.body || '', cite: r.cite || '', size: r.size ?? null, dither: r.dither ?? null });
+      } catch {}
+    }
+    renderList(); render();
+  }
+  function getState() {
+    const s = { cutEach: $('cutEach').checked };
+    for (const id of SETTINGS) s[id] = $(id).value;
+    s.entries = entries.map((e) => ({ src: e.src, title: e.title, body: e.body, cite: e.cite, size: e.size, dither: e.dither }));
+    return s;
+  }
+  function save() {
+    const { entries: withPics, ...s } = getState();
+    try { localStorage.setItem(KEY, JSON.stringify({ ...s, entries: withPics })); return; } catch {}
+    try { localStorage.setItem(KEY, JSON.stringify({ ...s, entries: withPics.filter((e) => !e.src) })); } catch {}   // too big: keep settings only
+  }
+
+  // ---- building the lines ----
+  const textFont = () => { const v = $('textSize').value; return { font: v[0], size: +v.slice(1) }; };
+  const colsFor = (font, size) => Math.floor(DOTS / (FONTS[font].w * size));
+
+  function photoFor(e) {
+    const p = PHOTO_PRESETS[$('preset').value] || PHOTO_PRESETS.auto;
+    const o = {
+      sizePct: e.size ?? +$('sizePct').value, dither: e.dither ?? p.dither, autoLevels: true, autoTone: !!p.auto, targetInk: +$('inkTarget').value,
+      midtones: 1 - p.midtones / 100, brightness: p.brightness, contrast: p.contrast, align: $('align').value, pitch: PITCH, maxH: 2200,
+    };
+    const key = [e.id, e.src.length, ...Object.values(o)].join('|');
+    if (!photoCache.has(key)) { if (photoCache.size > 40) photoCache.clear(); photoCache.set(key, processPhoto(e.img, o)); }
+    return photoCache.get(key);
+  }
+
+  // text -> wrapped styled lines
+  function styled(text, st) {
+    if (!text || !text.trim()) return [];
+    const cols = colsFor(st.font, st.size);
+    const out = [];
+    for (const src of normalize(text).split('\n')) {
+      for (const ln of wrapLine(st.align === 'left' ? src : src.trim(), cols)) out.push({ text: ln, font: st.font, size: st.size, bold: !!st.bold, align: st.align });
+    }
+    return out;
+  }
+  const blank = (n) => Array.from({ length: n }, () => ({ text: '', font: 'A', size: 1, bold: false, align: 'left' }));
+
+  function divider(kind) {
+    const cols = colsFor('A', 1);
+    const text = kind === 'rule' ? '─'.repeat(cols) : kind === 'dots' ? '·  '.repeat(Math.floor(cols / 3)).trimEnd() : '*  *  *';
+    return [{ text, font: 'A', size: 1, bold: false, align: 'center' }];
+  }
+
+  // -> { groups: [{ lines }], images, error }
+  function buildGroups() {
+    const base = textFont(), align = $('textAlign').value;
+    const body = { font: base.font, size: base.size, bold: false, align };
+    const titleSt = { ...body, bold: $('titleStyle').value === 'bold' };
+    const citeSt = $('citeStyle').value === 'B' ? { font: 'B', size: 1, bold: false, align } : body;
+    const gap = Math.max(0, Math.min(6, +$('gap').value || 0)), div = $('divider').value, cut = $('cutEach').checked;
+    const groups = [];
+    let cur = [], images = 0, n = 0;
+    const head = $('heading').value.trim();
+    if (head) cur.push(...styled(head, { font: 'A', size: 2, bold: true, align: 'center' }), ...blank(1));
+    entries.forEach((e, i) => {
+      const lines = [];
+      let label = '';
+      if (e.img) { n++; label = $('numbering').value.replace('{n}', n); lines.push({ img: e, photo: photoFor(e) }); images++; }
+      const titleText = [label, e.title.trim()].filter(Boolean).join(label && e.title.trim() ? '. ' : '');
+      lines.push(...styled(titleText, titleSt));
+      lines.push(...styled(e.body, body));
+      lines.push(...styled(e.cite, citeSt));
+      cur.push(...lines);
+      const last = i === entries.length - 1;
+      if (cut) { groups.push({ lines: cur }); cur = []; }
+      else if (!last) {
+        cur.push(...blank(gap), ...(div === 'none' ? [] : [...divider(div), ...blank(gap)]));
+      }
+    });
+    const note = $('endnote').value.trim();
+    if (note) { if (cur.length) cur.push(...blank(1)); cur.push(...styled(note, { font: 'A', size: 1, bold: false, align: 'center' })); }
+    if (cur.length) groups.push({ lines: cur });
+    return { groups, images };
+  }
+
+  const lineHeight = (l) => (l.photo ? l.photo.rows : FONTS[l.font].pitch * l.size);
+  const heightOf = (lines) => PAD * 2 + lines.reduce((s, l) => s + lineHeight(l), 0);
+
+  // ---- preview ----
+  function drawStrip(lines, y0, y1, scale) {
+    const h = y1 - y0;
+    const c = document.createElement('canvas');
+    const dpr = scale || Math.min(2, window.devicePixelRatio || 1);
+    c.width = DOTS * dpr; c.height = h * dpr;
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, h);
+    g.fillStyle = '#111'; g.textBaseline = 'alphabetic';
+    const MONO = 'ui-monospace, "DejaVu Sans Mono", monospace';
+    g.font = '100px ' + MONO;
+    const adv = g.measureText('M').width / 100;
+    let y = PAD;
+    for (const l of lines) {
+      const hh = lineHeight(l);
+      if (y + hh >= y0 && y <= y1) {
+        if (l.photo) g.drawImage(l.photo.canvas, 0, y - y0);
+        else if (l.text.trim()) {
+          const f = FONTS[l.font], cw = f.w * l.size, fh = f.h * l.size;
+          g.font = `${cw / adv}px ${MONO}`;
+          const w = l.text.length * cw;
+          const x0 = l.align === 'center' ? Math.floor((DOTS - w) / 2) : l.align === 'right' ? DOTS - w : 0;
+          const base = y + fh * 0.78 - y0;
+          for (let i = 0; i < l.text.length; i++) {
+            const ch = l.text[i];
+            if (ch === ' ') continue;
+            g.fillText(ch, x0 + i * cw, base);
+            if (l.bold) g.fillText(ch, x0 + i * cw + Math.max(0.8, l.size * 0.8), base);
+          }
+        }
+      }
+      y += hh;
+    }
+    return c;
+  }
+
+  let current = null;
+
+  function render() {
+    $('sizeVal').textContent = $('sizePct').value + '%';
+    $('inkVal').textContent = $('inkTarget').value + '%';
+    $('inkTarget').disabled = $('preset').value !== 'auto';
+    $('sizeMm').textContent = `${Math.round(DOTS * $('sizePct').value / 100 / DOTS_PER_MM)} mm wide`;
+    const t = textFont();
+    $('cols').textContent = `${colsFor(t.font, t.size)} characters per line` + ($('citeStyle').value === 'B' && t.font !== 'B' ? ` (citations ${colsFor('B', 1)})` : '');
+    $('divider').disabled = $('cutEach').checked;
+    $('gap').disabled = $('cutEach').checked;
+    const host = $('preview');
+    host.replaceChildren();
+    const res = buildGroups();
+    current = res;
+    $('error').textContent = '';
+    $('print').disabled = !res.groups.length;
+    if (!res.groups.length) { $('stats').textContent = ''; host.innerHTML = '<div class="empty">Preview appears here.</div>'; return; }
+    let total = 0;
+    res.groups.forEach((gr, gi) => {
+      const h = heightOf(gr.lines);
+      total += h;
+      for (let y = 0; y < h; y += CHUNK) {
+        const sheet = document.createElement('div');
+        const lastChunk = y + CHUNK >= h;
+        sheet.className = 'sheet ' + (y === 0 ? 'first' : 'mid') + (lastChunk ? ' tail' : '');
+        sheet.appendChild(drawStrip(gr.lines, y, Math.min(h, y + CHUNK)));
+        host.appendChild(sheet);
+      }
+      const cap = document.createElement('div'); cap.className = 'cap';
+      cap.textContent = res.groups.length > 1 ? `— cut ${gi + 1} of ${res.groups.length} —` : '— cut —';
+      host.appendChild(cap);
+    });
+    $('stats').innerHTML = `<b>${entries.length}</b> entr${entries.length === 1 ? 'y' : 'ies'} &middot; <b>${res.images}</b> image${res.images === 1 ? '' : 's'} &middot; about <b>${Math.round(total / DOTS_PER_MM)} mm</b> of paper`
+      + (res.groups.length > 1 ? ` in ${res.groups.length} pieces` : '');
+  }
+
+  // ---- undo / redo ----
+  // A step is everything between two quiet moments (typing and slider drags merge); adding, removing, moving, clearing,
+  // resetting and opening are always steps of their own. `baseline` is the state after the last recorded step.
+  const HISTORY_MAX = 60;
+  let undoStack = [], redoStack = [], baseline = null, histTimer;
+  function snap() {
+    const s = { cut: $('cutEach').checked, v: {} };
+    for (const id of SETTINGS) s.v[id] = $(id).value;
+    s.entries = entries.map((e) => ({ ...e }));                       // pictures are shared, not copied
+    return s;
+  }
+  const histKey = (h) => JSON.stringify([h.v, h.cut, h.entries.map((e) => [e.id, e.src ? e.src.length : 0, e.title, e.body, e.cite, e.size, e.dither])]);
+  function updateHistButtons() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
+  function commitHistory() {
+    clearTimeout(histTimer);
+    if (!baseline) return;
+    const cur = snap();
+    if (histKey(cur) === histKey(baseline)) return;
+    undoStack.push(baseline); if (undoStack.length > HISTORY_MAX) undoStack.shift();
+    redoStack = []; baseline = cur; updateHistButtons();
+  }
+  function applySnap(h) {
+    for (const id of SETTINGS) $(id).value = h.v[id];
+    $('cutEach').checked = h.cut;
+    entries = h.entries.map((e) => ({ ...e }));
+    renderList(); save(); render();
+  }
+  function undo() {
+    commitHistory();
+    if (!undoStack.length) return;
+    redoStack.push(baseline); baseline = undoStack.pop();
+    applySnap(baseline); updateHistButtons(); setStatus('Undone.', 'ok');
+  }
+  function redo() {
+    commitHistory();
+    if (!redoStack.length) return;
+    undoStack.push(baseline); baseline = redoStack.pop();
+    applySnap(baseline); updateHistButtons(); setStatus('Redone.', 'ok');
+  }
+  $('undo').addEventListener('click', undo);
+  $('redo').addEventListener('click', redo);
+  document.addEventListener('keydown', (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const k = ev.key.toLowerCase();
+    if (k !== 'z' && k !== 'y') return;
+    const t = ev.target;
+    if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && ['text', 'number'].includes(t.type))) return;   // the field's own undo
+    ev.preventDefault();
+    if (k === 'y' || ev.shiftKey) redo(); else undo();
+  });
+
+  let timer;
+  function changed(immediate) {
+    clearTimeout(timer); timer = setTimeout(() => { save(); render(); }, 150);
+    clearTimeout(histTimer);
+    if (immediate === true) commitHistory(); else histTimer = setTimeout(commitHistory, 700);
+  }
+  for (const id of [...SETTINGS, 'cutEach']) { $(id).addEventListener('input', changed); $(id).addEventListener('change', changed); }
+
+  // ---- printing ----
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  $('print').addEventListener('click', async () => {
+    if (!current || !current.groups.length) return;
+    $('print').disabled = true;
+    setStatus('Sending…');
+    const pages = current.groups.map((gr) => ({
+      lines: gr.lines.map((l) => (l.photo ? { raster: canvasToRaster(l.photo.canvas), rows: l.photo.rows }
+        : { text: l.text, font: l.font, size: l.size, bold: l.bold, align: l.align })),
+      footer: null, rows: null,
+    }));
+    const body = JSON.stringify({ font: 'A', size: 1, pages });
+    if (body.length > 11_500_000) { setStatus('Too much data for one print job. Use fewer images, a smaller size, or cut after every entry and print in parts.', 'error'); $('print').disabled = false; return; }
+    try {
+      const r = await fetch('/api/print-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const j = await r.json();
+      if (r.ok) setStatus(`Printed ${pages.length === 1 ? 'one strip' : pages.length + ' pieces'}.`, 'ok');
+      else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    $('print').disabled = false;
+    refreshPrinter();
+  });
+
+  $('resetSettings').addEventListener('click', () => {
+    if (!confirm('Put the caption, image, divider and spacing settings back to their defaults? Your entries, heading and end note stay.')) return;
+    commitHistory();
+    for (const id of STYLE_SETTINGS) $(id).value = DEFAULTS[id];
+    $('cutEach').checked = DEFAULT_CUT;
+    photoCache.clear(); changed(true); setStatus('Settings reset to default.', 'ok');
+  });
+
+  // ---- save / open a layout file ----
+  $('saveFile').addEventListener('click', () => {
+    if (!entries.length) { setStatus('Nothing to save yet.', 'error'); return; }
+    const name = prompt('File name for this layout:', 'figure-print-' + new Date().toISOString().slice(0, 10));
+    if (!name) return;
+    const blob = new Blob([JSON.stringify({ app: 'figure-printer', v: 1, ...getState() })], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name.replace(/[^\w.\- ]+/g, '_').replace(/\.json$/i, '') + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus(`Saved ${a.download} (${(blob.size / 1e6).toFixed(1)} MB).`, 'ok');
+  });
+  $('savePng').addEventListener('click', () => {
+    if (!current || !current.groups.length) { setStatus('Nothing to save yet.', 'error'); return; }
+    const GAP = 40, heights = current.groups.map((gr) => heightOf(gr.lines));
+    const total = heights.reduce((a, b) => a + b, 0) + GAP * (heights.length - 1);
+    const k = total * 2 > 30000 ? 1 : 2;                      // 2x for crisp type unless the strip is very long
+    if (total * k > 30000) { setStatus('Too long for one picture. Use "Cut after every entry" or fewer entries.', 'error'); return; }
+    const out = document.createElement('canvas');
+    out.width = DOTS * k; out.height = total * k;
+    const g = out.getContext('2d');
+    g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, out.width, out.height);
+    let y = 0;
+    current.groups.forEach((gr, i) => { g.drawImage(drawStrip(gr.lines, 0, heights[i], k), 0, y * k); y += heights[i] + GAP; });
+    const name = prompt('File name for the picture:', 'figure-print-' + new Date().toISOString().slice(0, 10));
+    if (!name) return;
+    out.toBlob((blob) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name.replace(/[^\w.\- ]+/g, '_').replace(/\.png$/i, '') + '.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStatus(`Saved ${a.download}.`, 'ok');
+    }, 'image/png');
+  });
+  $('openFile').addEventListener('click', () => $('projectFile').click());
+  $('projectFile').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    let s;
+    try { s = JSON.parse(await f.text()); } catch { setStatus('That file is not a saved layout.', 'error'); return; }
+    if (s.app !== 'figure-printer' || !Array.isArray(s.entries)) { setStatus('That file is not a saved layout.', 'error'); return; }
+    if (entries.length && !confirm(`Replace the current ${entries.length} entries with ${f.name}?`)) return;
+    commitHistory();
+    for (const id of SETTINGS) if (s[id] != null && $(id)) $(id).value = s[id];
+    if (s.cutEach != null) $('cutEach').checked = !!s.cutEach;
+    entries = []; photoCache.clear();
+    await restoreEntries(s.entries);
+    changed(true);
+    setStatus(`Opened ${f.name}: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}.`, 'ok');
+  });
+
+  // ---- buttons and drops ----
+  $('addImages').addEventListener('click', () => $('imageFile').click());
+  $('imageFile').addEventListener('change', (ev) => { const f = [...ev.target.files]; ev.target.value = ''; addImages(f); });
+  $('addText').addEventListener('click', addTextBlock);
+  $('clear').addEventListener('click', () => {
+    const hasText = $('heading').value.trim() || $('endnote').value.trim();
+    if ((entries.length || hasText) && !confirm('Remove all entries, the heading and the end note?')) return;
+    commitHistory();
+    entries = []; photoCache.clear(); $('heading').value = ''; $('endnote').value = '';
+    renderList(); changed(true); setStatus('Cleared. Undo brings it back.');
+  });
+  document.addEventListener('dragover', (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')) ev.preventDefault(); });
+  document.addEventListener('drop', (ev) => {
+    if (!ev.dataTransfer || !ev.dataTransfer.files.length) return;
+    ev.preventDefault(); addImages([...ev.dataTransfer.files]);
+  });
+  document.addEventListener('paste', (ev) => {
+    const files = [...(ev.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (files.length) { ev.preventDefault(); addImages(files); }
+  });
+
+  const saved = load();
+  renderList();
+  render();
+  restoreEntries(saved).then(() => { baseline = snap(); updateHistButtons(); });
+  refreshPrinter();
+  </script>
+</body>
+</html>

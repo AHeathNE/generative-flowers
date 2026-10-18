@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repeat printer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Inter:wght@400;700&family=Lora:wght@400;700&family=Permanent+Marker&family=Playfair+Display:wght@400;700&family=Space+Mono:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <style>
+    :root { --paper: #fbf6f1; --ink: #1b1b1b; --muted: #7a726b; --pink: #ff6ea5; --red: #e10a1e; --card: #fff; --line: #eadfd6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+    header a { color: var(--muted); text-decoration: none; }
+    h1 { font: normal 20px Georgia, serif; margin: 0; flex: 1; }
+    .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #eee; }
+    .chip[data-kind=ok] { background: #dff3df; } .chip[data-kind=warn] { background: #fde2d3; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+    @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin: 0 0 12px; padding: 10px 14px 12px; }
+    legend { font-weight: 600; padding: 0 6px; }
+    label { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+    label.wide { grid-template-columns: 110px 1fr; }
+    label.chk { grid-template-columns: auto 1fr; }
+    input[type=text], input[type=number], select, textarea { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    textarea { resize: vertical; min-height: 54px; }
+    input[type=range] { width: 100%; }
+    .val { min-width: 48px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg button { flex: 1; }
+    button { font: inherit; padding: 5px 12px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; padding: 9px 16px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .glyphs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .glyphs button { width: 34px; height: 34px; padding: 0; font-size: 19px; line-height: 1; font-family: "DejaVu Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif; }
+    .preview { position: sticky; top: 10px; }
+    .stage { background: #cfc8c0; border-radius: 10px; padding: 14px; overflow: auto; max-height: calc(100vh - 150px); text-align: center; }
+    canvas { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); image-rendering: pixelated; }
+    .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .info { color: var(--muted); flex: 1; }
+    #status[data-kind=ok] { color: #1b7a1b; } #status[data-kind=error] { color: var(--red); }
+    .hide { display: none !important; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+<header>
+  <a href="../">&larr; All</a>
+  <h1>Repeat printer</h1>
+  <span id="printer" class="chip">Checking printer&hellip;</span>
+</header>
+
+<div class="wrap">
+  <div>
+    <fieldset>
+      <legend>What to repeat</legend>
+      <div class="row" id="items"></div>
+      <div class="row" style="margin:6px 0 10px">
+        <button id="addItem">+ Add item</button><button id="delItem">Remove</button><button id="itemLeft" title="Move earlier">&#9664;</button><button id="itemRight" title="Move later">&#9654;</button>
+      </div>
+      <p class="hint" id="seqHint"></p>
+      <div class="row seg" id="typeSeg">
+        <button data-type="text">Word / phrase</button>
+        <button data-type="icon">Icon</button>
+        <button data-type="image">Image</button>
+      </div>
+
+      <div id="p-text">
+        <label class="wide">Text<textarea id="text" spellcheck="false">HELLO</textarea></label>
+        <label class="wide">Font<select id="font"></select></label>
+        <label class="chk"><input type="checkbox" id="bold"> <span>Bold</span></label>
+        <p class="hint">Press Enter for a second line. Each line stays in one repeat.</p>
+      </div>
+
+      <div id="p-icon" class="hide">
+        <label class="wide">Icon<input type="text" id="glyph" value="&#10047;" maxlength="8"></label>
+        <div class="glyphs" id="glyphs"></div>
+        <label class="chk"><input type="checkbox" id="solid" checked> <span>Solid black silhouette (cleanest on thermal paper)</span></label>
+        <p class="hint">Click one, or type or paste any character or emoji.</p>
+      </div>
+
+      <div id="p-image" class="hide">
+        <div class="row"><button id="pickImg">Choose image&hellip;</button><span id="imgName" class="hint"></span></div>
+        <input type="file" id="file" accept="image/*" class="hide">
+        <label class="wide">Dither<select id="dither">
+          <option value="fs">Floyd-Steinberg</option><option value="atk">Atkinson</option><option value="thr">Threshold (line art)</option>
+        </select></label>
+        <label>Brightness<input type="range" id="bright" min="-60" max="60" value="0"><span class="val" id="bright-v"></span></label>
+        <label>Contrast<input type="range" id="contrast" min="-60" max="60" value="10"><span class="val" id="contrast-v"></span></label>
+        <p class="hint">You can also drop an image onto the page.</p>
+      </div>
+      <label>Size<input type="range" id="size" min="4" max="70" step="0.5" value="14"><span class="val" id="size-v"></span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Length</legend>
+      <div class="row seg" id="lenSeg">
+        <button data-mode="mm">Set length</button>
+        <button data-mode="count">Number of repeats</button>
+      </div>
+      <div id="l-mm">
+        <label>Length<input type="range" id="lenMm" min="40" max="1700" step="5" value="160"><span class="val" id="lenMm-v"></span></label>
+        <div class="row" id="presets"></div>
+      </div>
+      <div id="l-count" class="hide">
+        <label>Repeats<input type="range" id="count" min="1" max="60" value="8"><span class="val" id="count-v"></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Layout</legend>
+      <label>Gap<input type="range" id="gap" min="0" max="40" step="0.5" value="4"><span class="val" id="gap-v"></span></label>
+      <label>Margin<input type="range" id="margin" min="0" max="10" step="0.5" value="2"><span class="val" id="margin-v"></span></label>
+      <label>Across<input type="range" id="across" min="1" max="6" value="1"><span class="val" id="across-v"></span></label>
+      <label class="wide">Turn<select id="rot">
+        <option value="0">Upright</option><option value="90">Quarter turn right (reads along the roll)</option>
+        <option value="270">Quarter turn left</option><option value="180">Upside down</option>
+      </select></label>
+      <label class="wide">Every other row<select id="alt">
+        <option value="none">Same</option><option value="flip">Upside down</option><option value="mirror">Mirrored</option>
+      </select></label>
+      <label class="chk"><input type="checkbox" id="brick"> <span>Brick offset (needs 2 or more across)</span></label>
+      <label class="chk"><input type="checkbox" id="stretch" checked> <span>Stretch gaps so whole repeats fill the length exactly</span></label>
+      <label class="chk"><input type="checkbox" id="shrink" checked> <span>Shrink to fit the paper width</span></label>
+      <label class="wide">Divider<select id="sep">
+        <option value="none">None</option><option value="rule">Line</option><option value="dots">Dots</option><option value="dash">Dashes</option>
+      </select></label>
+      <label>Thicken<input type="range" id="thick" min="0" max="3" step="0.25" value="0"><span class="val" id="thick-v"></span></label>
+      <label class="chk"><input type="checkbox" id="invert"> <span>Invert (white on black; uses a lot of heat)</span></label>
+    </fieldset>
+  </div>
+
+  <div class="preview">
+    <div class="bar">
+      <button class="primary" id="print">Print</button>
+      <span class="info" id="info"></span>
+      <label style="grid-template-columns:auto auto;margin:0">Zoom<select id="zoom" style="width:auto"><option value="0.5">50%</option><option value="1">100%</option></select></label>
+      <span id="status"></span>
+    </div>
+    <div class="stage"><canvas id="cv" width="576" height="640"></canvas></div>
+    <p class="hint">The preview is the exact 1-bit print: 72 mm across (576 dots), 8 dots per mm.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const DOTS = 576, MM = 8, MAX_ROWS = 14000, LONG_ROWS = 2400, CUT_MARGIN_MM = 9, KEY = 'repeat-printer-v2', OLD_KEY = 'repeat-printer-v1';
+  const $ = (id) => document.getElementById(id);
+  const FONTS = [
+    ['Sans', 'system-ui, "DejaVu Sans", Arial, sans-serif'], ['Serif', 'Georgia, "DejaVu Serif", serif'], ['Mono', '"Space Mono", "DejaVu Sans Mono", monospace'],
+    ['Anton', 'Anton, sans-serif'], ['Bebas Neue', '"Bebas Neue", sans-serif'], ['Caveat', 'Caveat, cursive'], ['Special Elite', '"Special Elite", monospace'],
+    ['Permanent Marker', '"Permanent Marker", cursive'], ['Playfair Display', '"Playfair Display", serif'], ['Lora', 'Lora, serif'], ['Inter', 'Inter, sans-serif'],
+  ];
+  const GLYPHS = ['✿', '❀', '✦', '★', '♥', '☺', '☀', '☾', '✂', '✈', '☎', '✉', '⚑', '♪', '☂', '⚓', '✓', '✗', '➤', '●', '■', '▲', '◆', '♞', '☠', '⚡', '❄', '☯', '🌸', '🌼', '🌻', '🐟', '🦋', '🐝', '🍒', '👁', '🔥', '🍄', '🌙', '🐍'];
+  const GLYPH_FONT = '"DejaVu Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+  const ITEM_FIELDS = ['text', 'font', 'glyph', 'dither', 'bright', 'contrast', 'size'];
+  const ITEM_CHECKS = ['bold', 'solid'];
+  const GLOBAL_RANGES = ['lenMm', 'count', 'gap', 'margin', 'across', 'thick'];
+  const GLOBAL_FIELDS = ['rot', 'alt', 'sep', ...GLOBAL_RANGES];
+  const GLOBAL_CHECKS = ['brick', 'stretch', 'shrink', 'invert'];
+  const UNITS = { lenMm: ' mm', size: ' mm', gap: ' mm', margin: ' mm', thick: '', bright: '', contrast: '', count: '', across: '' };
+
+  const newItem = (o) => ({ type: 'text', text: 'WORD', font: 'Sans', bold: false, glyph: '✿', solid: true, dither: 'fs', bright: 0, contrast: 10, size: 14, imgData: null, imgName: '', img: null, ...o });
+  let items = [newItem({ text: 'HELLO' })], sel = 0, lenMode = 'mm', current = null, token = 0, timer = 0;
+
+  // ---- UI setup -------------------------------------------------------------------------------
+  FONTS.forEach(([n]) => $('font').add(new Option(n, n)));
+  GLYPHS.forEach((g) => { const b = document.createElement('button'); b.textContent = g; b.title = g; b.addEventListener('click', () => { $('glyph').value = g; readItem(); renderItemsBar(); changed(); }); $('glyphs').append(b); });
+  [80, 160, 240, 500, 1000].forEach((mm) => { const b = document.createElement('button'); b.textContent = mm >= 1000 ? mm / 1000 + ' m' : mm + ' mm'; b.addEventListener('click', () => { $('lenMm').value = mm; changed(); }); $('presets').append(b); });
+
+  function showVals() { [...GLOBAL_RANGES, 'size', 'bright', 'contrast'].forEach((id) => { const v = $(id + '-v'); if (v) v.textContent = $(id).value + UNITS[id]; }); }
+
+  // ---- item list ------------------------------------------------------------------------------
+  const itemLabel = (it) => it.type === 'icon' ? it.glyph : it.type === 'image' ? '🖼 ' + (it.imgName || 'image').slice(0, 10) : (it.text.split('\n')[0] || '(blank)').slice(0, 10);
+  function renderItemsBar() {
+    const bar = $('items'); bar.textContent = '';
+    items.forEach((it, i) => {
+      const b = document.createElement('button'); b.textContent = `${i + 1}  ${itemLabel(it)}`; b.className = i === sel ? 'on' : '';
+      b.addEventListener('click', () => { readItem(); sel = i; writeItem(); renderItemsBar(); });
+      bar.append(b);
+    });
+    $('delItem').disabled = items.length < 2; $('itemLeft').disabled = sel === 0; $('itemRight').disabled = sel === items.length - 1;
+    $('seqHint').textContent = items.length > 1 ? `Printed in this order, over and over: ${items.map((_, i) => i + 1).join(', ')}, then back to 1.` : 'Add another item to alternate between several.';
+  }
+  function readItem() { // controls -> selected item
+    const it = items[sel];
+    ITEM_FIELDS.forEach((k) => { it[k] = ['bright', 'contrast', 'size'].includes(k) ? parseFloat($(k).value) : $(k).value; });
+    ITEM_CHECKS.forEach((k) => { it[k] = $(k).checked; });
+  }
+  function writeItem() { // selected item -> controls
+    const it = items[sel];
+    ITEM_FIELDS.forEach((k) => { $(k).value = it[k]; });
+    ITEM_CHECKS.forEach((k) => { $(k).checked = it[k]; });
+    $('imgName').textContent = it.imgName || '';
+    document.querySelectorAll('#typeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.type === it.type));
+    ['text', 'icon', 'image'].forEach((k) => $('p-' + k).classList.toggle('hide', k !== it.type));
+    showVals();
+  }
+  document.querySelectorAll('#typeSeg button').forEach((b) => b.addEventListener('click', () => { readItem(); items[sel].type = b.dataset.type; writeItem(); renderItemsBar(); changed(); }));
+  $('addItem').addEventListener('click', () => { readItem(); items.push(newItem({ size: items[sel].size })); sel = items.length - 1; writeItem(); renderItemsBar(); changed(); });
+  $('delItem').addEventListener('click', () => { if (items.length < 2) return; items.splice(sel, 1); sel = Math.min(sel, items.length - 1); writeItem(); renderItemsBar(); changed(); });
+  const move = (d) => { const j = sel + d; if (j < 0 || j >= items.length) return; readItem(); [items[sel], items[j]] = [items[j], items[sel]]; sel = j; renderItemsBar(); changed(); };
+  $('itemLeft').addEventListener('click', () => move(-1));
+  $('itemRight').addEventListener('click', () => move(1));
+
+  function setLenMode(m) {
+    lenMode = m;
+    document.querySelectorAll('#lenSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    $('l-mm').classList.toggle('hide', m !== 'mm'); $('l-count').classList.toggle('hide', m !== 'count');
+  }
+  document.querySelectorAll('#lenSeg button').forEach((b) => b.addEventListener('click', () => { setLenMode(b.dataset.mode); changed(); }));
+
+  // ---- image input (goes to the selected item) ------------------------------------------------
+  function loadImageFile(f) {
+    if (!f || !f.type.startsWith('image/')) return;
+    const r = new FileReader();
+    r.onload = () => setImage(r.result, f.name);
+    r.readAsDataURL(f);
+  }
+  function setImage(url, name) {
+    const im = new Image(), target = items[sel];
+    im.onload = () => {
+      const k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      target.img = c; target.imgData = c.toDataURL('image/jpeg', 0.85); target.imgName = name || 'image'; target.type = 'image';
+      if (items[sel] === target) writeItem();
+      renderItemsBar(); changed();
+    };
+    im.src = url;
+  }
+  $('pickImg').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', (e) => loadImageFile(e.target.files[0]));
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => { e.preventDefault(); loadImageFile(e.dataTransfer.files[0]); });
+  addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) loadImageFile(f); });
+
+  // ---- settings -------------------------------------------------------------------------------
+  function collect() {
+    readItem();
+    const S = { lenMode, items: items.map((it) => ({ ...it })) };
+    GLOBAL_FIELDS.forEach((k) => { S[k] = $(k).value; });
+    GLOBAL_CHECKS.forEach((k) => { S[k] = $(k).checked; });
+    [...GLOBAL_RANGES, 'rot'].forEach((k) => { S[k] = parseFloat(S[k]); });
+    return S;
+  }
+  function save() {
+    try {
+      const S = collect();
+      S.items = S.items.map(({ img, ...rest }) => rest);
+      S.sel = sel;
+      localStorage.setItem(KEY, JSON.stringify(S));
+    } catch { /* quota or private mode */ }
+  }
+  function restoreImage(it) {
+    if (!it.imgData) return;
+    const im = new Image();
+    im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); it.img = c; changed(); };
+    im.src = it.imgData;
+  }
+  function load() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* ignore */ }
+    if (!s) { // settings saved by the single-item version
+      try { const o = JSON.parse(localStorage.getItem(OLD_KEY) || 'null'); if (o) { s = { ...o, items: [{ type: o.type, text: o.text, font: o.font, bold: o.bold, glyph: o.glyph, solid: o.solid, dither: o.dither, bright: o.bright, contrast: o.contrast, size: o.size, imgData: o.imgData, imgName: o.imgName }] }; } } catch { /* ignore */ }
+    }
+    if (!s || !Array.isArray(s.items) || !s.items.length) return;
+    items = s.items.map((it) => newItem(it)); sel = Math.min(s.sel || 0, items.length - 1);
+    GLOBAL_FIELDS.forEach((k) => { if (s[k] !== undefined) $(k).value = s[k]; });
+    GLOBAL_CHECKS.forEach((k) => { if (s[k] !== undefined) $(k).checked = s[k]; });
+    setLenMode(s.lenMode || 'mm');
+    items.forEach(restoreImage);
+  }
+
+  // ---- tile building --------------------------------------------------------------------------
+  const fontCss = (it) => (FONTS.find((f) => f[0] === it.font) || FONTS[0])[1];
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+
+  function textTile(it, thick) {
+    const lines = it.text.split('\n').filter((l, i, a) => l.length || a.length === 1), px = it.size * MM, lh = px * 1.15, pad = Math.ceil(thick) + 1;
+    const font = `${it.bold ? '700 ' : ''}${px}px ${fontCss(it)}`;
+    const m = mk(8, 8).getContext('2d'); m.font = font;
+    const w = Math.max(1, ...lines.map((l) => m.measureText(l).width));
+    const c = mk(w + pad * 2, lh * lines.length + pad * 2), g = c.getContext('2d');
+    g.font = font; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineJoin = 'round'; g.lineWidth = thick * 2;
+    lines.forEach((l, i) => { const y = pad + lh * (i + 0.52); g.fillText(l, c.width / 2, y); if (thick) g.strokeText(l, c.width / 2, y); });
+    return c;
+  }
+  function iconTile(it, thick) {
+    const s = it.size * MM, c = mk(s, s), g = c.getContext('2d'), glyph = it.glyph || '✿';
+    g.font = `${s * 0.8}px ${GLYPH_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineWidth = thick * 2;
+    g.fillText(glyph, c.width / 2, c.height / 2 + s * 0.04); if (thick) g.strokeText(glyph, c.width / 2, c.height / 2 + s * 0.04);
+    if (it.solid) { // anything drawn becomes pure black
+      const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+      for (let i = 0; i < a.length; i += 4) { const on = a[i + 3] > 110; a[i] = a[i + 1] = a[i + 2] = 0; a[i + 3] = on ? 255 : 0; }
+      g.putImageData(d, 0, 0);
+    }
+    return c;
+  }
+  function imageTile(it) {
+    if (!it.img) return null;
+    const h = it.size * MM, w = h * it.img.width / it.img.height, c = mk(w, h), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(it.img, 0, 0, c.width, c.height);
+    return c;
+  }
+  function scaled(c, k) {
+    if (k >= 1) return c;
+    const o = mk(c.width * k, c.height * k), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o.width, o.height); return o;
+  }
+  function transform(c, deg, mirror) {
+    const quarter = deg === 90 || deg === 270, o = quarter ? mk(c.height, c.width) : mk(c.width, c.height), g = o.getContext('2d');
+    g.translate(o.width / 2, o.height / 2); g.rotate(deg * Math.PI / 180); if (mirror) g.scale(-1, 1); g.drawImage(c, -c.width / 2, -c.height / 2);
+    return o;
+  }
+  // Photos become pure black and white here, after scaling and turning, so later flips copy the dots exactly.
+  function finish(c, it) {
+    if (it.type !== 'image') return c;
+    const g = c.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, c.width, c.height), w = c.width, h = c.height, d = id.data;
+    const cF = (259 * (it.contrast + 255)) / (255 * (259 - it.contrast)), grey = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      grey[i] = Math.max(0, Math.min(255, cF * (v + it.bright * 2 - 128) + 128));
+    }
+    const atk = it.dither === 'atk', spread = atk
+      ? [[1, 0, 1 / 8], [2, 0, 1 / 8], [-1, 1, 1 / 8], [0, 1, 1 / 8], [1, 1, 1 / 8], [0, 2, 1 / 8]]
+      : [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, old = grey[i], nv = old < 128 ? 0 : 255, err = old - nv;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = nv; d[i * 4 + 3] = 255;
+      if (it.dither === 'thr') continue;
+      for (const [dx, dy, k] of spread) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy < h) grey[yy * w + xx] += err * k; }
+    }
+    g.putImageData(id, 0, 0);
+    return c;
+  }
+
+  // ---- layout ---------------------------------------------------------------------------------
+  function layout(S) {
+    const side = S.margin * MM, across = Math.round(S.across), cellW = (DOTS - 2 * side) / across, thick = S.thick;
+    const tiles = [];
+    S.items.forEach((it) => {
+      let base = it.type === 'text' ? textTile(it, thick) : it.type === 'icon' ? iconTile(it, thick) : imageTile(it);
+      if (!base) return;
+      let t = S.rot ? transform(base, S.rot, false) : base;
+      if (S.shrink && t.width > cellW) t = scaled(t, cellW / t.width);
+      t = finish(t, it);
+      tiles.push({ a: t, b: S.alt === 'flip' ? transform(t, 180, false) : S.alt === 'mirror' ? transform(t, 0, true) : t });
+    });
+    if (!tiles.length) return { empty: true, h: 640, rows: [] };
+
+    const top = S.margin * MM, gap = S.gap * MM;
+    let k = 0; // running position in the item cycle
+    const makeRow = (r) => {
+      const odd = r % 2 === 1, brick = S.brick && across > 1 && odd, cnt = brick ? across - 1 : across, cells = [];
+      for (let c = 0; c < cnt; c++) cells.push({ tile: tiles[k++ % tiles.length], c });
+      const alt = odd; return { cells, brick, alt, h: Math.max(...cells.map((x) => (alt ? x.tile.b : x.tile.a).height)) };
+    };
+    let rows = [], H, step = 0, y0 = top;
+    if (S.lenMode === 'count') {
+      for (let r = 0; r < Math.round(S.count); r++) rows.push(makeRow(r));
+      H = Math.round(top * 2 + rows.reduce((s, r) => s + r.h, 0) + (rows.length - 1) * gap);
+    } else {
+      H = Math.round(S.lenMm * MM); const usable = H - 2 * top; let used = 0;
+      for (let r = 0; ; r++) { // keep adding whole rows while they fit
+        const save = k, row = makeRow(r), next = used + row.h + (rows.length ? gap : 0);
+        if (rows.length && next > usable) { k = save; break; }
+        rows.push(row); used = next; if (r > 5000) break;
+      }
+    }
+    H = Math.min(MAX_ROWS, Math.max(8, H));
+    const sumH = rows.reduce((s, r) => s + r.h, 0), usable = H - 2 * top;
+    let gapUsed = gap;
+    if (S.lenMode !== 'count' && S.stretch) {
+      if (rows.length > 1) gapUsed = Math.max(0, (usable - sumH) / (rows.length - 1)); else y0 = top + (usable - sumH) / 2;
+    }
+    let y = y0;
+    rows.forEach((row) => {
+      row.y = y; row.items = row.cells.map(({ tile, c }) => {
+        const t = row.alt ? tile.b : tile.a, cx = side + (row.brick ? c + 1 : c + 0.5) * cellW;
+        return { t, x: Math.round(cx - t.width / 2), y: Math.round(y + (row.h - t.height) / 2) };
+      });
+      y += row.h + gapUsed;
+    });
+    return { h: H, rows, gapUsed, top, side };
+  }
+
+  async function render() {
+    const my = ++token, S = collect();
+    save(); showVals();
+    if (document.fonts) {
+      for (const it of S.items) if (it.type === 'text') { try { await document.fonts.load(`${it.bold ? '700 ' : ''}40px ${fontCss(it)}`, it.text); } catch { /* ignore */ } }
+      if (my !== token) return;
+    }
+    const L = layout(S), cv = $('cv');
+    cv.width = DOTS; cv.height = L.h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, L.h);
+    let placed = 0;
+    if (!L.empty) {
+      L.rows.forEach((row) => row.items.forEach((it) => { g.drawImage(it.t, it.x, it.y); placed++; }));
+      if (S.sep !== 'none' && L.rows.length > 1 && L.gapUsed >= 3 * MM) {
+        g.fillStyle = '#000';
+        for (let r = 0; r < L.rows.length - 1; r++) drawSep(g, S.sep, L.side, DOTS - L.side, Math.round(L.rows[r].y + L.rows[r].h + L.gapUsed / 2) - 1);
+      }
+    }
+    const id = g.getImageData(0, 0, DOTS, L.h), bits = new Uint8Array(DOTS * L.h);
+    for (let i = 0; i < bits.length; i++) {
+      const o = i * 4, v = 0.299 * id.data[o] + 0.587 * id.data[o + 1] + 0.114 * id.data[o + 2];
+      bits[i] = (v < 128 ? 1 : 0) ^ (S.invert ? 1 : 0);
+      const px = bits[i] ? 0 : 255; id.data[o] = id.data[o + 1] = id.data[o + 2] = px; id.data[o + 3] = 255;
+    }
+    g.putImageData(id, 0, 0);
+    current = { h: L.h, bits, empty: L.empty };
+    $('cv').style.width = DOTS * parseFloat($('zoom').value) + 'px';
+    $('info').textContent = L.empty ? 'Choose an image to repeat.' : `${(L.h / MM).toFixed(0)} mm long · ${L.rows.length} row${L.rows.length === 1 ? '' : 's'}` + (placed !== L.rows.length ? ` · ${placed} items` : '');
+    $('print').disabled = !!L.empty || L.h > MAX_ROWS;
+    $('status').textContent = '';
+  }
+  function drawSep(g, kind, x0, x1, y) {
+    if (kind === 'rule') g.fillRect(x0, y, x1 - x0, 3);
+    else if (kind === 'dots') for (let x = x0 + 4; x < x1; x += 16) g.fillRect(x, y - 1, 5, 5);
+    else if (kind === 'dash') for (let x = x0; x < x1 - 20; x += 36) g.fillRect(x, y, 22, 3);
+  }
+
+  // ---- printer --------------------------------------------------------------------------------
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message; chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  $('print').addEventListener('click', async () => {
+    const res = current;
+    if (!res || res.empty) return;
+    if (res.h > 4800 && !confirm(`This print is ${(res.h / MM / 10).toFixed(0)} cm long. Print it?`)) return;
+    $('print').disabled = true; setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ width: DOTS, height: res.h, data: packBits(res.bits, DOTS, res.h), cutMarginMm: CUT_MARGIN_MM, long: res.h > LONG_ROWS }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setStatus('Sent to printer.', 'ok'); else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    $('print').disabled = false; refreshPrinter();
+  });
+
+  // ---- wiring ---------------------------------------------------------------------------------
+  function changed() { clearTimeout(timer); timer = setTimeout(render, 60); showVals(); }
+  function onEdit(e) {
+    if (!e.target.closest('.wrap') || e.target.id === 'file') return;
+    if (ITEM_FIELDS.includes(e.target.id) || ITEM_CHECKS.includes(e.target.id)) { readItem(); renderItemsBar(); }
+    changed();
+  }
+  document.addEventListener('input', onEdit);
+  document.addEventListener('change', onEdit);
+  $('zoom').addEventListener('change', () => { $('cv').style.width = DOTS * parseFloat($('zoom').value) + 'px'; });
+
+  setLenMode('mm');
+  load(); writeItem(); renderItemsBar(); showVals(); render(); refreshPrinter();
+  if (document.fonts) document.fonts.ready.then(() => render());
+})();
+</script>
+</body>
+</html>

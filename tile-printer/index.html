@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tile Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled, select:disabled, input:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row.rng { flex-wrap: nowrap; }
+    .row.rng > label { width: 82px; flex: none; color: var(--muted); font-size: 13px; }
+    .row.rng input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
+    .row.rng select { flex: 1; min-width: 0; }
+    input[type=number] { width: 84px; }
+    .val { color: var(--muted); font-size: 13px; min-width: 3.2em; text-align: right; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+    .stats { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .stats b { color: var(--ink); }
+    #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 78px); overflow: auto; padding: 4px; }
+    @media (max-width: 820px) { #stage { position: static; max-height: none; } }
+    #canvasBox { flex: none; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); line-height: 0; max-width: 100%; }
+    #view { max-width: 100%; height: auto; cursor: pointer; }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; }
+    #drop { width: 100%; max-width: 560px; border: 2px dashed var(--line); border-radius: 12px; padding: 70px 20px; text-align: center; color: var(--muted); }
+    #drop.over { border-color: var(--ink); color: var(--ink); }
+    #previewWrap { position: fixed; inset: 0; background: #000b; display: none; align-items: flex-start; justify-content: center; z-index: 10; cursor: zoom-out; padding: 20px; overflow: auto; }
+    #previewWrap.on { display: flex; }
+    #pv { width: 576px; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.4); }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Tile Printer</h1>
+    <button id="btnPrintAll" class="primary" disabled>Print all sheets</button>
+    <button id="btnPrintOne" disabled>Print this sheet</button>
+    <button id="btnPreview" disabled>Preview sheet</button>
+    <button id="btnStop" hidden>Stop</button>
+    <button id="btnImage">Load image…</button>
+    <input type="file" id="file" accept="image/*" hidden>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="prChip" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Sheets</legend>
+        <div class="row rng">
+          <label>Layout</label>
+          <select id="layoutMode">
+            <option value="grid">Grid: sheets across and down</option>
+            <option value="across">Across only: each sheet as long as the picture</option>
+          </select>
+        </div>
+        <div class="row">
+          <label>Across <input type="number" id="cols" min="1" max="12" value="2"></label>
+          <label>Down <input type="number" id="rows" min="1" max="12" value="2"></label>
+          <button id="btnAuto" title="Set the number of sheets down so the whole image fits at its own shape">Auto down</button>
+        </div>
+        <div class="row">
+          <label>Sheet length <input type="number" id="tileMm" min="10" max="1700" step="1" value="100"> mm</label>
+        </div>
+        <div class="row">
+          <label>Overlap <input type="number" id="ovMm" min="0" max="30" step="0.5" value="0"> mm</label>
+        </div>
+        <div class="hint" id="layoutHint">Every sheet is a full 72 mm wide strip. Neighbouring sheets repeat this much of the picture along their shared edge, so you can overlap and glue them. 0 butts them edge to edge.</div>
+        <div class="stats" id="stats"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Image on the sheets</legend>
+        <div class="row rng">
+          <label>Orientation</label>
+          <select id="orient">
+            <option value="portrait">Portrait (as it is)</option>
+            <option value="left">Landscape (top of picture to the left)</option>
+            <option value="right">Landscape (top of picture to the right)</option>
+          </select>
+        </div>
+        <div class="hint" id="orientHint" style="margin:0 0 6px">Landscape turns the picture a quarter turn so its long edge runs along the roll. A 3:2 photo that is 72 mm across then prints 108 mm long in one piece. For a panorama, use one sheet across and several down.</div>
+        <div class="row rng">
+          <label>Fit</label>
+          <select id="fit">
+            <option value="fill">Fill (crop the edges)</option>
+            <option value="fit">Fit (white borders)</option>
+          </select>
+        </div>
+        <div class="row rng"><label>Zoom</label><input type="range" id="zoom" min="100" max="400" value="100"><span class="val" id="zoomV"></span></div>
+        <div class="row rng"><label>Left / right</label><input type="range" id="px" min="0" max="100" value="50"><span class="val" id="pxV"></span></div>
+        <div class="row rng"><label>Up / down</label><input type="range" id="py" min="0" max="100" value="50"><span class="val" id="pyV"></span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Paper margins</legend>
+        <div class="row rng">
+          <label>Margins</label>
+          <select id="marginMode">
+            <option value="ignore">Ignore (trim the paper to join sheets)</option>
+            <option value="account">Account for them (join the paper edge to edge)</option>
+          </select>
+        </div>
+        <div class="row" id="marginRow" hidden>
+          <label>Side <input type="number" id="sideMm" min="0" max="10" step="0.1" value="3.5"> mm each</label>
+          <label>Top <input type="number" id="topMm" min="0" max="30" step="0.1" value="10.7"> mm</label>
+          <label>Bottom <input type="number" id="bottomMm" min="0" max="30" step="0.1" value="4"> mm</label>
+        </div>
+        <div class="hint" id="marginHint">These are the blank paper you measure on a printed sheet: each side of the 72 mm it prints (side margins differ a little, so this is half of left + right), above the first row (Top, from the gap between the printer's cutter and print head) and below the last row (Bottom). If you trim that off, leave this on Ignore. To lay sheets edge to edge without trimming, choose Account: the picture then skips the strip that falls under each margin, so it still lines up. Measured on this printer: left 2.9, right 4.0, top 10.7, bottom 4 mm.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Printer calibration</legend>
+        <div class="row rng"><label>Vertical</label><input type="number" id="vcal" min="90" max="110" step="0.1" value="101.9" style="width:84px"><span class="hint" style="margin:0 0 0 6px">% (rows per mm, 100 = nominal)</span></div>
+        <div class="row rng"><label>Cut feed</label><input type="number" id="feedMm" min="0" max="30" step="0.1" value="2.8" style="width:84px"><span class="hint" style="margin:0 0 0 6px">mm of paper fed after the last row, sent to the printer</span></div>
+        <div class="row rng"><label>Longest sheet</label><input type="number" id="maxMm" min="50" max="1700" step="10" value="288" style="width:84px"><span class="hint" style="margin:0 0 0 6px">mm: the longest one sheet may be (Sheet length and Across only stop here)</span></div>
+        <div class="hint">The default, 288 mm, is the old safety cap on one print job (2400 rows). The printer itself can print far longer, and the print server accepts a single strip of up to 14000 rows (about 1.7 m), so you can raise this for a panorama or a long strip. Long jobs use a lot of paper, so the page shows the length it will use and asks before printing anything over 600 mm.</div>
+        <div class="row"><label><input type="checkbox" id="stitch"> Cut inside the print: one continuous strip, with a fresh cut at the start and at every join</label></div>
+        <div class="row rng"><label>Margin at cuts</label><label style="width:auto;color:inherit" title="From the cut to the picture. The title sits inside it.">above picture <input type="number" id="stitchTop" min="0" max="20" step="0.1" value="4" style="width:64px"> mm</label><label style="width:auto;color:inherit" title="From the picture to the cut.">below <input type="number" id="stitchBottom" min="0" max="20" step="0.1" value="4" style="width:64px"> mm</label></div>
+        <div class="row rng"><label>Head to cutter</label><input type="number" id="headMm" min="0" max="30" step="0.1" value="10.4" style="width:84px"><span class="hint" style="margin:0 0 0 6px">mm: how far past a join the printer prints before it cuts</span></div>
+        <div class="hint">After each cut the printer is left with a blank strip between its cutter and its print head (about 10 mm), and the next print starts that far from the paper edge, so a plain print always has that blank above its first row. Stitching avoids it. The sheets are sent as one print with blank margins between them, and the cutter is fired in the middle of the print, once the spot between two sheets has travelled to the cutter. So each cut lands in the middle of the blank between sheets. The margin above is measured from the cut to the picture, with the title text sitting inside it (if you set it smaller than the title needs, about 4.5 mm, it grows to fit); the margin below is measured from the picture to the cut. A cut at the very start trims off the blank leading strip, so the first sheet gets a clean edge too. The last sheet gets the Cut feed below it. When the sheets are laid edge to edge, the picture skips the margins and title strip so it still lines up.</div>
+        <div class="hint">On this printer a row is about 1.9% shorter than a column, so pictures print squashed vertically and a 100 mm sheet comes out about 98 mm. 101.9 stretches the rows to compensate. The blank below the last row measured about 1.2 mm more than the feed sent (2.8 gives about 4 mm). To recalibrate, print a sheet and measure it.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Marks</legend>
+        <div class="row">
+          <label><input type="checkbox" id="labels" checked> Title strip on each sheet (row, column, number)</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="marks" checked> Corner marks</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="trim"> Trim lines (dashed, on edges that meet another sheet)</label>
+        </div>
+        <div class="row"><button id="btnPlain" title="Turn off the title strip, corner marks and trim lines">Plain sheets (no marks)</button></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Print tone</legend>
+        <div class="row rng"><label>Dither</label><select id="dither"></select></div>
+        <div class="row"><label><input type="checkbox" id="autoLevels" checked> Auto levels</label></div>
+        <div class="row"><label><input type="checkbox" id="autoTone" checked> Auto tone: aim for about</label><input type="number" id="ink" min="20" max="60" step="1" value="34" style="width:64px"><span>% black dots</span></div>
+        <div class="row rng"><label>Contrast</label><input type="range" id="contrast" min="50" max="200" value="100"><span class="val" id="contrastV"></span></div>
+        <div class="row rng"><label>Brightness</label><input type="range" id="bright" min="-80" max="80" value="0"><span class="val" id="brightV"></span></div>
+        <div class="row rng"><label>Lighten</label><input type="range" id="lighten" min="0" max="100" value="30"><span class="val" id="lightenV"></span></div>
+        <div class="hint">The thermal head spreads its dots, so mid-greys print darker than the picture. <b>Auto levels</b> stretches the tones; <b>Auto tone</b> then lifts the middle greys of the whole picture until about this share of dots are black (34% is where the Text tool's test strip looked best), so a dark photo is lifted a lot and a pale one barely. Every sheet uses the same curve, so the joins match. <b>Lighten</b> is the manual version and is used only when Auto tone is off. Use <b>Preview sheet</b> to see exactly what will print.</div>
+      </fieldset>
+    </div>
+
+    <div id="stage">
+      <div id="drop">Drop an image here, or press <b>Load image…</b></div>
+      <div class="row" id="viewRow" hidden style="justify-content:center;margin:0 0 2px">
+        <label>Preview shows
+          <select id="viewMode" title="What the main view shows. Preview sheet still shows one exact sheet, with its title and marks.">
+            <option value="picture">The picture</option>
+            <option value="tone">Print tone (grey)</option>
+            <option value="dots">Print dots (dithered)</option>
+          </select>
+        </label>
+      </div>
+      <div id="canvasBox" hidden><canvas id="view"></canvas></div>
+      <div id="stageBar"></div>
+    </div>
+  </div>
+
+  <div id="previewWrap" title="Click to close"><canvas id="pv"></canvas></div>
+
+<script src="../illustrated-printer/dither.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DOTS = 576, DPMM = 8, MAX_ROWS = 2400, MAX_JOB_ROWS = 14000, LONG_WARN_MM = 600, STRIP = 36, VIEW_MAX = 900;
+  const view = $('view'), vg = view.getContext('2d');
+  let img = null;
+  let sel = { c: 0, r: 0 };
+  let busy = false, stop = false;
+
+  const NUMS = ['cols', 'rows', 'tileMm', 'ovMm', 'sideMm', 'bottomMm', 'topMm', 'vcal', 'feedMm', 'headMm', 'ink', 'stitchTop', 'stitchBottom', 'maxMm'];
+  const RANGES = ['zoom', 'px', 'py', 'contrast', 'bright', 'lighten'];
+  const SETTINGS = [...NUMS, ...RANGES, 'fit', 'dither', 'labels', 'marks', 'trim', 'layoutMode', 'marginMode', 'autoLevels', 'autoTone', 'stitch', 'orient', 'viewMode'];
+
+  for (const [k, v] of Object.entries(DITHERS)) $('dither').add(new Option(v, k));
+  $('dither').value = 'atkinson';
+
+  function setStatus(msg, kind) { const s = $('status'); s.textContent = msg || ''; if (kind) s.dataset.kind = kind; else delete s.dataset.kind; }
+  const clampInt = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const clampNum = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+
+  // ---------- geometry (all in printer dots) ----------
+  function geo() {
+    const labels = $('labels').checked;
+    const cal = clampNum($('vcal').value, 90, 110, 101.9) / 100;       // rows per mm relative to columns
+    const DPMV = DPMM * cal;                                           // printed rows per vertical mm
+    const stitch = $('stitch').checked;
+    const topR = Math.round(clampNum($('stitchTop').value, 0, 20, 4) * DPMV), botR = Math.round(clampNum($('stitchBottom').value, 0, 20, 4) * DPMV);
+    // rows above the picture: when stitching this is the margin from the cut to the picture, and the title sits inside it
+    // (so it grows to fit the title if the margin is smaller); otherwise just the title strip
+    const strip = stitch ? (labels ? Math.max(topR, STRIP) : topR) : (labels ? STRIP : 0);
+    const across = $('layoutMode').value === 'across';
+    const account = $('marginMode').value === 'account';
+    const cols = clampInt($('cols').value, 1, 12, 1), rows = across ? 1 : clampInt($('rows').value, 1, 12, 1);
+    const maxH = Math.max(64, Math.min(MAX_JOB_ROWS - strip - 16, Math.round(clampNum($('maxMm').value, 50, 1700, 288) * DPMV)));
+    const feed = clampNum($('feedMm').value, 0, 30, 2.8);              // sent to the printer after the last row
+    const side = account ? clampNum($('sideMm').value, 0, 10, 3.5) : 0;
+    const bottomMm = account ? clampNum($('bottomMm').value, 0, 30, 4) : 0, topMm = account ? clampNum($('topMm').value, 0, 30, 10.7) : 0;
+    const gapH = Math.round(2 * side * DPMM);                         // blank paper between two printed areas side by side
+    let tileH = clampInt($('tileMm').value * DPMV, 64, maxH, 800);
+    const ovMm = clampNum($('ovMm').value, 0, 30, 0);
+    const ov = Math.min(clampInt(ovMm * DPMM, 0, 400, 0), DOTS - 16);
+    const P = Math.max(64, DOTS - ov + gapH);
+    const Tw = (cols - 1) * P + DOTS;
+    let tooTall = false;
+    if (across && img) {                                              // one sheet tall: as long as the picture is at this width
+      const pd = picDims(), want = Math.round(Tw * pd.h / pd.w * cal);
+      tooTall = want > maxH; tileH = Math.min(maxH, Math.max(64, want));
+    }
+    const gapV = stitch ? strip + botR : (account ? Math.round((bottomMm + topMm) * DPMV) + strip : 0);   // blank paper (bottom + top) and title strip between printed areas, one above the other
+    const ovV = Math.min(clampInt(ovMm * DPMV, 0, 400, 0), tileH - 16);
+    const Pv = Math.max(64, tileH - ovV + gapV);
+    const Th = (rows - 1) * Pv + tileH;
+    return { cols, rows, tileH, ov, ovV, P, Pv, Tw, Th, strip, sheetH: strip + tileH, across, account, feed, cal, DPMV, tooTall, stitch, labels, topR, botR, headRows: Math.round(clampNum($('headMm').value, 0, 30, 10.4) * DPMV) };
+  }
+
+  // where the photo sits on the whole assembled area
+  // the picture as it lies on the paper: landscape turns it a quarter turn (width and height swap)
+  function picDims() {
+    const land = $('orient').value !== 'portrait';
+    return { w: land ? img.naturalHeight : img.naturalWidth, h: land ? img.naturalWidth : img.naturalHeight };
+  }
+  function place(g) {
+    const { w: iw, h: ih } = picDims();
+    const Thp = g.Th / g.cal;                                         // assembled height in square-dot units
+    const base = $('fit').value === 'fill' ? Math.max(g.Tw / iw, Thp / ih) : Math.min(g.Tw / iw, Thp / ih);
+    const s = base * $('zoom').value / 100, dw = iw * s, dh = ih * s * g.cal;
+    const rot = { portrait: 0, left: -Math.PI / 2, right: Math.PI / 2 }[$('orient').value];
+    return { dw, dh, rot, ox: (g.Tw - dw) * $('px').value / 100, oy: (g.Th - dh) * $('py').value / 100 };
+  }
+  // draw the placed picture on a canvas context, scaled by k, turned if landscape (dw x dh is its box on the paper)
+  function drawPlaced(c, p, k) {
+    if (!p.rot) { c.drawImage(img, p.ox * k, p.oy * k, p.dw * k, p.dh * k); return; }
+    c.save();
+    c.translate((p.ox + p.dw / 2) * k, (p.oy + p.dh / 2) * k);
+    c.rotate(p.rot);
+    c.drawImage(img, -p.dh * k / 2, -p.dw * k / 2, p.dh * k, p.dw * k);   // the photo's width runs down the paper
+    c.restore();
+  }
+
+  // ---------- on-screen layout view ----------
+  function drawView() {
+    const has = !!img;
+    $('drop').hidden = has; $('canvasBox').hidden = !has; $('viewRow').hidden = !has;
+    ['btnPrintAll', 'btnPrintOne', 'btnPreview'].forEach(id => $(id).disabled = !has || busy);
+    const g = geo();
+    $('btnImage').disabled = busy; $('btnAuto').disabled = busy || !has || g.across;
+    $('rows').disabled = g.across; $('tileMm').disabled = g.across;
+    $('marginRow').hidden = !g.account;
+    $('lighten').disabled = $('autoTone').checked; $('ink').disabled = !$('autoTone').checked;
+    $('layoutHint').textContent = g.across
+      ? 'One row of sheets, each as long as the whole picture needs at this width (up to the Longest sheet setting, ' + $('maxMm').value + ' mm). Add sheets across to make it wider.'
+      : 'Every sheet is a full 72 mm wide strip. Neighbouring sheets repeat this much of the picture along their shared edge, so you can overlap and glue them. 0 butts them edge to edge.';
+    sel.c = Math.min(sel.c, g.cols - 1); sel.r = Math.min(sel.r, g.rows - 1);
+    const n = g.cols * g.rows, paperMm = (g.stitch ? n * g.sheetH + (n - 1) * g.botR : n * g.sheetH) / g.DPMV;
+    $('stats').innerHTML = `<b>${n}</b> sheet${n === 1 ? '' : 's'} · assembled <b>${(g.Tw / DPMM).toFixed(0)} × ${(g.Th / g.DPMV).toFixed(0)} mm</b> · about <b>${paperMm >= 1000 ? (paperMm / 1000).toFixed(2) + ' m' : Math.round(paperMm) + ' mm'}</b> of paper plus cuts`
+      + (g.across ? ` · each sheet <b>${Math.round(g.tileH / g.DPMV)} mm</b> long` : '')
+      + (paperMm > LONG_WARN_MM ? ' · <span style="color:var(--warn)">long job: it will ask before printing</span>' : '')
+      + (g.tooTall ? ' · <span style="color:var(--warn)">picture is taller than one sheet, so it is cropped (use fewer sheets across, Fit, or raise Longest sheet)</span>' : '');
+    RANGES.forEach(k => $(k + 'V').textContent = $(k).value + (k === 'zoom' ? '%' : ''));
+    if (!has) { $('stageBar').textContent = ''; return; }
+
+    const vs = Math.min(1, VIEW_MAX / Math.max(g.Tw, g.Th));
+    view.width = Math.max(1, Math.round(g.Tw * vs)); view.height = Math.max(1, Math.round(g.Th * vs));
+    vg.fillStyle = '#fff'; vg.fillRect(0, 0, view.width, view.height);
+    const p = place(g);
+    vg.imageSmoothingQuality = 'high';
+    drawPlaced(vg, p, vs);
+    view.style.imageRendering = 'auto';
+    let viewNote = '';
+    const mode = $('viewMode').value;
+    if (mode !== 'picture') {
+      // the picture through the print tone curve (the same one the sheets use)
+      const lut = toneLUT(g), id = vg.getImageData(0, 0, view.width, view.height), a = id.data;
+      for (let i = 0; i < a.length; i += 4) { const v = lut[Math.round(0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2])]; a[i] = a[i + 1] = a[i + 2] = v; }
+      vg.putImageData(id, 0, 0);
+      if (mode === 'dots') {
+        const key = viewKey();
+        if (viewCache && viewCache.key === key) {                       // the real dithered dots, drawn once and kept
+          vg.imageSmoothingEnabled = vs < 1;
+          vg.drawImage(viewCache.canvas, 0, 0, view.width, view.height);
+          vg.imageSmoothingEnabled = true;
+          if (vs >= 1) view.style.imageRendering = 'pixelated';
+          viewNote = ' · showing the print dots';
+        } else if (g.Tw * g.Th > 6e6) {
+          viewNote = ' · too large to show the dots, showing the print tone';
+        } else {
+          viewNote = ' · rendering the print dots…';
+          clearTimeout(viewTimer); viewTimer = setTimeout(() => renderDots(g, key), 250);
+        }
+      } else viewNote = ' · showing the print tone';
+    }
+
+    // overlap zones
+    vg.fillStyle = 'rgba(220,40,40,.18)';
+    const ovX = Math.max(0, DOTS - g.P), ovY = Math.max(0, g.tileH - g.Pv);
+    for (let c = 1; c < g.cols; c++) vg.fillRect(c * g.P * vs, 0, ovX * vs, view.height);
+    for (let r = 1; r < g.rows; r++) vg.fillRect(0, r * g.Pv * vs, view.width, ovY * vs);
+    // blank margins that fall between sheets (Account for margins)
+    vg.fillStyle = 'rgba(0,0,0,.35)';
+    for (let c = 1; c < g.cols; c++) if (g.P > DOTS) vg.fillRect(((c - 1) * g.P + DOTS) * vs, 0, (g.P - DOTS) * vs, view.height);
+    for (let r = 1; r < g.rows; r++) if (g.Pv > g.tileH) vg.fillRect(0, ((r - 1) * g.Pv + g.tileH) * vs, view.width, (g.Pv - g.tileH) * vs);
+
+    // sheet outlines + numbers
+    vg.lineWidth = 1.5; vg.font = `bold ${Math.max(14, Math.round(view.height / (g.rows * 5)))}px system-ui`;
+    vg.textAlign = 'center'; vg.textBaseline = 'middle';
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const x = c * g.P * vs, y = r * g.Pv * vs, w = DOTS * vs, h = g.tileH * vs, on = c === sel.c && r === sel.r;
+      if (on) { vg.fillStyle = 'rgba(30,120,255,.14)'; vg.fillRect(x, y, w, h); }
+      vg.strokeStyle = on ? '#1e78ff' : 'rgba(200,0,0,.75)'; vg.lineWidth = on ? 3 : 1.5;
+      vg.setLineDash(on ? [] : [6, 4]); vg.strokeRect(x + .5, y + .5, w - 1, h - 1);
+      const label = String(r * g.cols + c + 1), cx = x + w / 2, cy = y + h / 2;
+      vg.lineWidth = 4; vg.strokeStyle = '#fff'; vg.setLineDash([]); vg.strokeText(label, cx, cy);
+      vg.fillStyle = on ? '#1e78ff' : '#a00'; vg.fillText(label, cx, cy);
+    }
+    $('stageBar').textContent = `Click a sheet to select it · selected: row ${sel.r + 1}, column ${sel.c + 1} (sheet ${sel.r * g.cols + sel.c + 1}) · photo ${img.naturalWidth} × ${img.naturalHeight}` + viewNote;
+  }
+
+  // the whole assembled picture, tone-mapped and dithered at the printer's real resolution, for the main view
+  let viewTimer = null, viewCache = null, imgVersion = 0;
+  function viewKey() { return JSON.stringify(SETTINGS.map(k => $(k).type === 'checkbox' ? $(k).checked : $(k).value)) + '|' + imgVersion; }
+  function renderDots(g, key) {
+    if (!img || viewKey() !== key) return;
+    const w = g.Tw, h = g.Th, off = document.createElement('canvas'); off.width = w; off.height = h;
+    const o = off.getContext('2d', { willReadFrequently: true });
+    o.fillStyle = '#fff'; o.fillRect(0, 0, w, h); o.imageSmoothingQuality = 'high';
+    drawPlaced(o, place(g), 1);
+    const d = o.getImageData(0, 0, w, h).data, lut = toneLUT(g), gray = new Float32Array(w * h);
+    for (let i = 0; i < gray.length; i++) gray[i] = lut[Math.round(0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2])];
+    const bits = ditherGray(gray, w, h, $('dither').value), out = o.createImageData(w, h);
+    for (let i = 0; i < bits.length; i++) { const v = bits[i] ? 0 : 255; out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = v; out.data[i * 4 + 3] = 255; }
+    o.putImageData(out, 0, 0);
+    viewCache = { key, canvas: off };
+    if (viewKey() === key) drawView();
+  }
+
+  view.addEventListener('click', e => {
+    if (!img) return;
+    const g = geo(), rc = view.getBoundingClientRect();
+    const x = (e.clientX - rc.left) / rc.width * g.Tw, y = (e.clientY - rc.top) / rc.height * g.Th;
+    let best = null, bd = 1e12;
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const x0 = c * g.P, y0 = r * g.Pv;
+      if (x < x0 || x > x0 + DOTS || y < y0 || y > y0 + g.tileH) continue;
+      const d = Math.hypot(x - (x0 + DOTS / 2), y - (y0 + g.tileH / 2));
+      if (d < bd) { bd = d; best = { c, r }; }
+    }
+    if (best) { sel = best; drawView(); }
+  });
+
+  // ---------- tone ----------
+  // One curve for the whole picture, so every sheet matches. Same method as the Text tool's photos
+  // (illustrated-printer/dither.js): auto levels, then pick the midtone gamma that brings the picture to a target ink.
+  function toneLUT(g) {
+    const k = Math.min(1, 420 / Math.max(g.Tw, g.Th)), w = Math.max(8, Math.round(g.Tw * k)), h = Math.max(8, Math.round(g.Th * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }), p = place(g);
+    x.imageSmoothingQuality = 'high'; drawPlaced(x, p, k);
+    const px = x.getImageData(0, 0, w, h).data, hist = new Uint32Array(256);
+    let count = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (px[i * 4 + 3] < 200) continue;                                // outside the photo (white borders in Fit)
+      hist[Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2])]++; count++;
+    }
+    const base = Float32Array.from({ length: 256 }, (_, v) => v);
+    if (count && $('autoLevels').checked) {
+      const pct = q => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= q * count) return v; } return 255; };
+      const lo = pct(0.01), hi = pct(0.99), span = Math.max(1, hi - lo);
+      const stretch = v => Math.min(255, Math.max(0, (v - lo) / span * 255));
+      const med = Math.min(235, Math.max(20, stretch(pct(0.5))));
+      const gamma = Math.min(2.2, Math.max(0.45, Math.log(128 / 255) / Math.log(med / 255)));
+      for (let v = 0; v < 256; v++) base[v] = 255 * Math.pow(stretch(v) / 255, gamma);
+    }
+    const f = $('contrast').value / 100, b = +$('bright').value * 1.28;
+    const curve = (v, gm) => Math.min(255, Math.max(0, f * (255 * Math.pow(base[v] / 255, gm) - 128) + 128 + b));
+    let mid = 1 - 0.5 * $('lighten').value / 100;                         // manual Lighten
+    if (count && $('autoTone').checked) {
+      const want = 255 * (1 - clampNum($('ink').value, 20, 60, 34) / 100);
+      const meanFor = gm => { let sum = 0; for (let v = 0; v < 256; v++) sum += hist[v] * curve(v, gm); return sum / count; };
+      let lo = 0.35, hi = 1.25;                                           // larger gamma = darker
+      for (let q = 0; q < 24; q++) { const m = (lo + hi) / 2; if (meanFor(m) > want) lo = m; else hi = m; }
+      mid = (lo + hi) / 2;
+    }
+    const lut = new Float32Array(256);
+    for (let v = 0; v < 256; v++) lut[v] = curve(v, mid);
+    return lut;
+  }
+
+  // ---------- one printable sheet ----------
+  function buildSheet(c, r) {
+    const g = geo();
+    const cv = document.createElement('canvas'); cv.width = DOTS; cv.height = g.sheetH;
+    const o = cv.getContext('2d', { willReadFrequently: true });
+    o.fillStyle = '#fff'; o.fillRect(0, 0, DOTS, g.sheetH);
+    // photo slice
+    o.save();
+    o.beginPath(); o.rect(0, g.strip, DOTS, g.tileH); o.clip();
+    o.translate(-c * g.P, g.strip - r * g.Pv);
+    const p = place(g);
+    o.imageSmoothingQuality = 'high';
+    drawPlaced(o, p, 1);
+    o.restore();
+    // title inside the top margin
+    if (g.labels) {
+      o.fillStyle = '#000'; o.font = 'bold 22px system-ui, sans-serif'; o.textBaseline = 'middle'; o.textAlign = 'left';
+      o.fillText(`ROW ${r + 1}  COL ${c + 1}`, 10, g.strip / 2 - 1);
+      o.textAlign = 'right'; o.fillText(`${r * g.cols + c + 1} / ${g.cols * g.rows}`, DOTS - 10, g.strip / 2 - 1);
+      o.fillRect(0, g.strip - 2, DOTS, 2);
+    }
+    // corner marks (white outline under black so they show on any tone)
+    if ($('marks').checked) {
+      const L = 22, T = 2, y0 = g.strip, y1 = g.sheetH;
+      for (const col of ['#fff', '#000']) {
+        const pad = col === '#fff' ? 2 : 0; o.fillStyle = col;
+        // top-left, top-right, bottom-left, bottom-right: one horizontal + one vertical arm each
+        o.fillRect(0 - pad, y0 - pad, L + pad * 2, T + pad * 2); o.fillRect(0 - pad, y0 - pad, T + pad * 2, L + pad * 2);
+        o.fillRect(DOTS - L - pad, y0 - pad, L + pad * 2, T + pad * 2); o.fillRect(DOTS - T - pad, y0 - pad, T + pad * 2, L + pad * 2);
+        o.fillRect(0 - pad, y1 - T - pad, L + pad * 2, T + pad * 2); o.fillRect(0 - pad, y1 - L - pad, T + pad * 2, L + pad * 2);
+        o.fillRect(DOTS - L - pad, y1 - T - pad, L + pad * 2, T + pad * 2); o.fillRect(DOTS - T - pad, y1 - L - pad, T + pad * 2, L + pad * 2);
+      }
+    }
+    // trim lines: dashed cut lines on every edge that meets a neighbouring sheet
+    if ($('trim').checked) {
+      const xs = [], ys = [];
+      if (c > 0) xs.push(Math.max(1, g.ov));                         // left: cut off the overlap strip
+      if (c < g.cols - 1) xs.push(DOTS - 2);                          // right: cut off the blank paper margin
+      if (r > 0) ys.push(g.strip + Math.max(1, g.ovV));               // top: cut off the title strip and overlap
+      if (r < g.rows - 1) ys.push(g.sheetH - 2);                      // bottom: cut off the blank paper before the cut
+      for (const [col, w] of [['#fff', 6], ['#000', 2]]) {
+        o.strokeStyle = col; o.lineWidth = w; o.setLineDash([12, 7]);
+        for (const x of xs) { o.beginPath(); o.moveTo(x, g.strip); o.lineTo(x, g.sheetH); o.stroke(); }
+        for (const y of ys) { o.beginPath(); o.moveTo(0, y); o.lineTo(DOTS, y); o.stroke(); }
+      }
+      o.setLineDash([]);
+    }
+    // tone + dither (only below the label strip, so the label stays crisp)
+    const d = o.getImageData(0, 0, DOTS, g.sheetH).data, gray = new Float32Array(DOTS * g.sheetH);
+    const lut = toneLUT(g);
+    for (let y = 0; y < g.sheetH; y++) for (let x = 0; x < DOTS; x++) {
+      const i = y * DOTS + x;
+      let v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      if (y >= g.strip) v = lut[Math.round(v)];
+      gray[i] = v;
+    }
+    return { w: DOTS, h: g.sheetH, bits: ditherGray(gray, DOTS, g.sheetH, $('dither').value) };
+  }
+
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  // blank margins around every cut, a cut at the very start (trims the blank leading strip) and one inside each blank gap
+  // between sheets; every cut is sent headRows later, once that spot has travelled from the print head to the cutter
+  async function buildStream(g, list) {
+    const n = list.length, total = n * g.sheetH + (n - 1) * g.botR;
+    if (g.sheetH < g.headRows + 16) throw new Error('Sheets are too short to stitch (they must be longer than the head-to-cutter distance).');
+    if (total > 14000) throw new Error(`Too long to stitch (${total} rows; the limit is 14000). Use fewer sheets or turn stitching off.`);
+    const bits = new Uint8Array(total * DOTS), cuts = [g.headRows];
+    let y = 0;
+    for (let k = 0; k < n; k++) {
+      if (n > 1) { setStatus(`Building sheet ${k + 1} of ${n}…`); await new Promise(res => setTimeout(res, 0)); }
+      bits.set(buildSheet(list[k][0], list[k][1]).bits, y * DOTS);
+      y += g.sheetH;
+      if (k < n - 1) { cuts.push(y + g.botR + g.headRows); y += g.botR; }
+    }
+    return { bits, total, cuts };
+  }
+
+  async function postStrip(bits, total, cuts, feed) {
+    const res = await fetch('/api/print', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: DOTS, height: total, data: packBits(bits, DOTS, total), cutMarginMm: feed, cuts })
+    });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }
+  }
+
+  async function sendSheet(c, r) {
+    const g = geo();
+    if (g.stitch) { const st = await buildStream(g, [[c, r]]); return postStrip(st.bits, st.total, st.cuts, g.feed); }
+    const s = buildSheet(c, r);
+    const res = await fetch('/api/print', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: s.w, height: s.h, data: packBits(s.bits, s.w, s.h), cutMarginMm: g.feed, long: s.h > MAX_ROWS })
+    });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }
+  }
+
+  function setBusy(b) { busy = b; $('btnStop').hidden = !b; drawView(); }
+
+  $('btnPrintOne').onclick = async () => {
+    const g0 = geo(), mm0 = Math.round((g0.stitch ? g0.sheetH : g0.sheetH) / g0.DPMV);
+    if (mm0 > LONG_WARN_MM && !confirm(`This sheet is ${mm0} mm long (${(mm0 / 1000).toFixed(2)} m of paper). Print it?`)) return;
+    setBusy(true); setStatus('Sending…');
+    try { await sendSheet(sel.c, sel.r); setStatus(`Sent sheet ${sel.r * geo().cols + sel.c + 1}.`, 'ok'); }
+    catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    setBusy(false); checkPrinter();
+  };
+
+  $('btnPrintAll').onclick = async () => {
+    const g = geo(), n = g.cols * g.rows;
+    if (g.stitch) return printStitched(g, n);
+    const mmAll = Math.round(n * g.sheetH / g.DPMV);
+    if ((n > 1 || mmAll > LONG_WARN_MM) && !confirm(`Print ${n} sheet${n === 1 ? '' : 's'} (about ${mmAll} mm = ${(mmAll / 1000).toFixed(2)} m of paper)?${n > 1 ? ' Each is cut separately.' : ''}`)) return;
+    stop = false; setBusy(true);
+    let done = 0;
+    try {
+      for (let r = 0; r < g.rows && !stop; r++) for (let c = 0; c < g.cols && !stop; c++) {
+        setStatus(`Printing sheet ${r * g.cols + c + 1} of ${n}…`);
+        await sendSheet(c, r); done++;
+        await new Promise(res => setTimeout(res, 700));          // let the printer finish the cut
+      }
+      setStatus(stop ? `Stopped after ${done} of ${n} sheets.` : `Sent all ${n} sheets.`, stop ? 'error' : 'ok');
+    } catch (e) { setStatus(`Print failed on sheet ${done + 1}: ${e.message}`, 'error'); }
+    setBusy(false); checkPrinter();
+  };
+  // all sheets as one print, with the cutter fired in the middle once each join has reached it
+  async function printStitched(g, n) {
+    const mm = Math.round((n * g.sheetH + (n - 1) * g.botR) / g.DPMV);
+    if ((n > 1 || mm > LONG_WARN_MM) && !confirm(`Print ${n} sheet${n === 1 ? '' : 's'} as one continuous strip (about ${mm} mm = ${(mm / 1000).toFixed(2)} m of paper)? The printer cuts partway through the print, once at the start${n > 1 ? ' and then at each join' : ''}.`)) return;
+    setBusy(true); $('btnStop').hidden = true;
+    try {
+      const list = []; for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) list.push([c, r]);
+      const st = await buildStream(g, list);
+      setStatus('Sending…');
+      await postStrip(st.bits, st.total, st.cuts, g.feed);
+      setStatus(`Sent ${n} sheet${n === 1 ? '' : 's'} as one strip with ${st.cuts.length} cut${st.cuts.length === 1 ? '' : 's'} inside it.`, 'ok');
+    } catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    setBusy(false); checkPrinter();
+  }
+  $('btnPlain').onclick = () => { for (const k of ['labels', 'marks', 'trim']) $(k).checked = false; save(); drawView(); };
+  $('btnStop').onclick = () => { stop = true; setStatus('Stopping after this sheet…'); };
+
+  $('btnPreview').onclick = () => {
+    const s = buildSheet(sel.c, sel.r), pv = $('pv');
+    pv.width = s.w; pv.height = s.h;
+    const c = pv.getContext('2d'), im = c.createImageData(s.w, s.h);
+    for (let i = 0; i < s.bits.length; i++) { const v = s.bits[i] ? 0 : 255; im.data.set([v, v, v, 255], i * 4); }
+    c.putImageData(im, 0, 0);
+    $('previewWrap').classList.add('on'); $('previewWrap').scrollTop = 0;
+  };
+  $('previewWrap').onclick = () => $('previewWrap').classList.remove('on');
+
+  async function checkPrinter() {
+    const chip = $('prChip');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      const ok = st.found && st.writable;
+      chip.textContent = ok ? 'Printer ready' : st.message; chip.dataset.kind = ok ? 'ok' : 'warn';
+    } catch (_) {
+      chip.textContent = 'Print server not running (open via http://localhost:8765/tile-printer/)'; chip.dataset.kind = 'warn';
+    }
+  }
+
+  // ---------- image loading, settings ----------
+  function loadFile(f) {
+    if (!f || !f.type.startsWith('image/')) { setStatus('That is not an image.', 'error'); return; }
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      img = im; imgVersion++; sel = { c: 0, r: 0 };
+      $('zoom').value = 100; $('px').value = 50; $('py').value = 50;
+      autoRows(); setStatus(`Loaded ${f.name}.`, 'ok'); drawView();
+    };
+    im.onerror = () => setStatus('Could not read that image.', 'error');
+    im.src = url;
+  }
+  $('btnImage').onclick = () => $('file').click();
+  $('file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+  window.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+  window.addEventListener('dragleave', () => $('drop').classList.remove('over'));
+  window.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); loadFile(e.dataTransfer.files[0]); });
+
+  // number of sheets down so the picture is covered at its own shape, for the current columns
+  function autoRows() {
+    if (!img) return;
+    const g = geo(), pd = picDims(), want = g.Tw * pd.h / pd.w * g.cal;
+    $('rows').value = Math.min(12, Math.max(1, Math.ceil(Math.max(0, want - g.tileH) / g.Pv) + 1));
+  }
+  $('btnAuto').onclick = () => { autoRows(); save(); drawView(); };
+
+  const save = () => { try { localStorage.setItem('tilePrinter2', JSON.stringify(Object.fromEntries(SETTINGS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (_) {} };
+  try {
+    const s = JSON.parse(localStorage.getItem('tilePrinter2') || '{}');
+    for (const k of SETTINGS) if (k in s) { if ($(k).type === 'checkbox') $(k).checked = !!s[k]; else $(k).value = s[k]; }
+    if (![...$('dither').options].some(o => o.value === $('dither').value)) $('dither').value = 'atkinson';
+  } catch (_) {}
+
+  document.addEventListener('input', e => { if (SETTINGS.includes(e.target.id)) { save(); drawView(); } });
+  document.addEventListener('change', e => { if (SETTINGS.includes(e.target.id)) { save(); drawView(); } });
+
+  checkPrinter(); drawView();
+})();
+</script>
+</body>
+</html>

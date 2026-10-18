@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Text Prep</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.small { padding: 4px 10px; font-size: 13px; }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 20px; padding: 20px 16px 60px; max-width: 1400px; margin: 0 auto; align-items: start; }
+    @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 12px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 8px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .opt { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; }
+    .opt input { margin-top: 2px; }
+    .opt .note, .note { color: var(--muted); font-size: 12.5px; }
+    .opt label { display: block; }
+    textarea.rules { width: 100%; min-height: 84px; resize: vertical; font: 13px/1.4 ui-monospace, monospace; }
+    .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 1100px) { .panes { grid-template-columns: 1fr; } }
+    .pane h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; }
+    .pane textarea { width: 100%; height: 70vh; resize: vertical; font: 14px/1.5 ui-monospace, monospace; }
+    #stats { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+    #stats b { color: var(--ink); }
+    #unprintable { margin-top: 8px; font-size: 13px; color: var(--muted); }
+    #suspects code, #unprintable code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 4px; color: var(--ink); }
+    #drop.over textarea { border-color: #888; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Text Prep</h1>
+    <button id="load" class="primary">Load .txt or .pdf…</button>
+    <input type="file" id="loadFile" accept=".txt,.pdf,text/plain,application/pdf" hidden>
+    <button id="save">Save .txt</button>
+    <button id="copy">Copy</button>
+    <label class="note">Send to
+      <select id="sendTo">
+        <option value="">…</option>
+        <option value="text-printer">Text Printer</option>
+        <option value="redact-printer">Redaction Printer</option>
+      </select>
+    </label>
+    <span id="status"></span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>PDF reading</legend>
+        <div class="opt"><input type="radio" name="pdfLayout" id="pdfLayout" value="1" checked><label for="pdfLayout">Keep layout <span class="note">best for finding titles and paragraphs</span></label></div>
+        <div class="opt"><input type="radio" name="pdfLayout" id="pdfFlow" value="0"><label for="pdfFlow">Reading order <span class="note">better for multiple columns</span></label></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Remove</legend>
+        <div class="opt"><input type="checkbox" id="pageNumbers" checked><label for="pageNumbers">Page numbers <span class="note">lines that are just a number</span></label></div>
+        <div class="opt"><input type="checkbox" id="repeated"><label for="repeated">Repeated headers and footers <span class="note">short lines that appear 3+ times</span></label></div>
+        <div class="opt"><input type="checkbox" id="footnotes"><label for="footnotes">Footnote markers <span class="note">like [12]</span></label></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Paragraphs</legend>
+        <div class="opt"><label>Hard-wrapped lines
+          <select id="join">
+            <option value="smart" selected>Join into paragraphs (smart)</option>
+            <option value="join">Join into paragraphs (blank lines only)</option>
+            <option value="off">Leave lines as they are</option>
+          </select></label></div>
+        <div class="note" style="margin-top:4px">Smart also keeps ALL-CAPS and centred lines (titles) on their own and starts a new paragraph at an indented line.</div>
+        <div class="opt"><input type="checkbox" id="mend" checked><label for="mend">Rejoin sentences broken by a page break or photo <span class="note">also glues web addresses split at a line end</span></label></div>
+        <div class="opt"><input type="checkbox" id="sectionTitles"><label for="sectionTitles">Keep section titles on their own line <span class="note">a short Title Case line with no full stop, like "Mimicry and Enchantment"</span></label></div>
+        <div class="opt"><input type="checkbox" id="numberedHeadings"><label for="numberedHeadings">Split numbered headings <span class="note">"1. Low Resolutions In one of…" → heading on its own line (needs 1., 2., 3.… in order)</span></label></div>
+        <div class="opt"><input type="checkbox" id="dehyphenate"><label for="dehyphenate">Rejoin words hyphenated at a line end <span class="note">exam-ple → example</span></label></div>
+        <div class="opt"><input type="checkbox" id="dividers" checked><label for="dividers">Tidy dividers <span class="note">··· or *** or --- → * * *</span></label></div>
+        <div class="opt"><input type="checkbox" id="whitespace" checked><label for="whitespace">Tidy spacing <span class="note">no double spaces, one blank line between paragraphs</span></label></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Characters</legend>
+        <div class="opt"><label>Fix PDF text encoding
+          <select id="macFix">
+            <option value="auto" selected>Automatic</option>
+            <option value="on">Always (Mac Roman)</option>
+            <option value="off">Never</option>
+          </select></label></div>
+        <div class="note" style="margin-top:4px">Repairs PDFs where ’ comes out as Õ, — as Ñ, and ü as Ÿ.</div>
+        <div class="opt"><input type="checkbox" id="straighten"><label for="straighten">Straighten quotes and dashes <span class="note">“ ” ‘ ’ — … → " ' - ...</span></label></div>
+        <div class="opt"><input type="checkbox" id="printerSafe"><label for="printerSafe">Make printer-safe <span class="note">convert anything the printer's font lacks</span></label></div>
+        <div id="unprintable"></div>
+        <div id="suspects" class="note" style="margin-top:6px"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Find &amp; replace</legend>
+        <textarea id="rules" class="rules" spellcheck="false" placeholder="One per line:&#10;resume -> résumé&#10;inferiority -> interiority&#10;\n\n+ -> \n\n   (with Regex ticked)"></textarea>
+        <div class="opt"><input type="checkbox" id="regex"><label for="regex">Treat the left side as a regular expression <span class="note">$1 etc. work on the right</span></label></div>
+      </fieldset>
+    </div>
+
+    <div>
+      <div id="stats">Load a file or paste text on the left.</div>
+      <div class="panes">
+        <div class="pane" id="drop">
+          <h2>Original <span class="note">editable &mdash; paste here, or drop a file</span></h2>
+          <textarea id="orig" spellcheck="false" placeholder="Paste text here…"></textarea>
+        </div>
+        <div class="pane">
+          <h2>Cleaned <button class="small" id="adopt" title="Move the cleaned text into the Original box so you can keep editing and clean it again">Use as original</button></h2>
+          <textarea id="clean" spellcheck="false" readonly></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="prep.js"></script>
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'text-prep-v1';
+  const CHECKS = ['pageNumbers', 'repeated', 'footnotes', 'mend', 'numberedHeadings', 'sectionTitles', 'dehyphenate', 'dividers', 'whitespace', 'straighten', 'printerSafe', 'regex'];
+  let ocrUsed = false;                        // the loaded text came from OCR
+  let source = null;                         // { name, file, kind } of the last file loaded
+  let latest = '';
+
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  function options() {
+    const o = { join: $('join').value, macFix: $('macFix').value, rules: $('rules').value, ocr: ocrUsed };
+    for (const id of CHECKS) o[id] = $(id).checked;
+    return o;
+  }
+
+  function loadOptions() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      for (const id of CHECKS) if (s[id] != null) $(id).checked = s[id];
+      if (s.join) $('join').value = s.join;
+      if (s.macFix) $('macFix').value = s.macFix;
+      if (s.rules != null) $('rules').value = s.rules;
+      if (s.pdfLayout === '0') $('pdfFlow').checked = true;
+    } catch {}
+  }
+  function saveOptions() {
+    try { localStorage.setItem(KEY, JSON.stringify({ ...options(), pdfLayout: $('pdfFlow').checked ? '0' : '1' })); } catch {}
+  }
+
+  const fmt = (n) => n.toLocaleString();
+  const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+  function run() {
+    const orig = $('orig').value;
+    const { text, stats } = prep(orig, options());
+    latest = text;
+    $('clean').value = text;
+    if (!orig.trim()) { $('stats').textContent = 'Load a file or paste text on the left.'; $('unprintable').textContent = ''; $('suspects').textContent = ''; return; }
+    const bits = [];
+    const add = (n, label) => { if (n) bits.push(`${fmt(n)} ${label}`); };
+    add(stats.macFixed, 'encoded characters repaired'); add(stats.pageNumbers, 'page numbers removed'); add(stats.repeated, 'repeated lines removed'); add(stats.footnotes, 'footnote markers removed');
+    add(stats.joined, 'lines joined'); add(stats.mended, 'page-break splits mended'); add(stats.dividers, 'dividers tidied'); add(stats.headings, 'numbered headings split'); add(stats.urls, 'broken web addresses joined'); add(stats.rules, 'replacements');
+    const paras = text.trim() ? text.trim().split(/\n\s*\n/).length : 0;
+    $('stats').innerHTML = `<b>${fmt(words(orig))}</b> → <b>${fmt(words(text))}</b> words &middot; <b>${fmt(paras)}</b> paragraphs &middot; ${(text.length / 1e6).toFixed(2)} MB` + (bits.length ? '<br>' + bits.join(' &middot; ') : '');
+    const sp = $('suspects'); sp.replaceChildren();
+    if (stats.suspects.length) {
+      sp.append('Check these words (click to add a fix rule): ');
+      for (const [w, n] of stats.suspects.slice(0, 12)) {
+        const b = document.createElement('code'); b.textContent = n > 1 ? `${w} ×${n}` : w; b.style.cursor = 'pointer';
+        b.addEventListener('click', () => { const r = $('rules'); r.value += (r.value && !r.value.endsWith('\n') ? '\n' : '') + `${w} -> ${w}`; r.focus(); r.setSelectionRange(r.value.length - w.length, r.value.length); });
+        sp.append(b);
+      }
+    }
+    const u = $('unprintable'); u.replaceChildren();
+    if (stats.unprintable.length) {
+      u.append('Not in the printer\'s font: ');
+      for (const [ch, n] of stats.unprintable.slice(0, 14)) { const c = document.createElement('code'); c.textContent = `${ch} ×${n}`; u.append(c); }
+      u.append(' — these print as plain letters or ?.');
+    } else u.textContent = orig.trim() ? 'Everything is in the printer\'s font.' : '';
+  }
+
+  let timer;
+  function changed() { saveOptions(); clearTimeout(timer); timer = setTimeout(run, 150); }
+
+  // Scanned PDFs have no text layer: fall back to OCR on the server (Tesseract), one page at a time.
+  async function ocrPdf(file) {
+    setStatus('No text in this PDF, so it is a scan. Reading it with OCR… this takes a few seconds per page.');
+    try {
+      const r = await fetch('/api/pdf-ocr', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: await file.arrayBuffer() });
+      const j = await r.json();
+      if (!r.ok) { setStatus(j.error || 'OCR failed.', 'error'); return null; }
+      if (!j.text.replace(/\f/g, '').trim()) { setStatus('OCR found no readable text on these pages.', 'error'); return null; }
+      ocrUsed = true;
+      $('dehyphenate').checked = true;                         // typed/scanned text breaks words at line ends
+      saveOptions();
+      setStatus(`OCR read ${j.pages} page${j.pages === 1 ? '' : 's'}. Expect some mistakes: use "Check these words" and find & replace.`, 'ok');
+      return j.text;
+    } catch { setStatus('Could not reach the server.', 'error'); return null; }
+  }
+
+  async function readPdf(file) {
+    ocrUsed = false;
+    setStatus('Reading PDF…');
+    const layout = $('pdfLayout').checked ? 1 : 0;
+    try {
+      const r = await fetch('/api/pdf-text?layout=' + layout, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: await file.arrayBuffer() });
+      const j = await r.json();
+      if (!r.ok) { setStatus(j.error || 'Could not read the PDF.', 'error'); return null; }
+      if (!j.text.trim()) return await ocrPdf(file);
+      return j.text;
+    } catch { setStatus('Could not reach the server.', 'error'); return null; }
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    if ($('orig').value.trim() && !confirm('Replace the current text with ' + file.name + '?')) return;
+    const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+    ocrUsed = false;
+    const text = isPdf ? await readPdf(file) : await file.text();
+    if (text == null) return;
+    source = { name: file.name, file, kind: isPdf ? 'pdf' : 'txt' };
+    $('orig').value = text;
+    setStatus(`Loaded ${file.name}.`, 'ok');
+    run();
+  }
+
+  $('load').addEventListener('click', () => $('loadFile').click());
+  $('loadFile').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('orig').addEventListener('dragover', (e) => e.preventDefault());
+  $('orig').addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } });
+  document.querySelectorAll('input[name=pdfLayout]').forEach((r) => r.addEventListener('change', async () => {
+    saveOptions();
+    if (source && source.kind === 'pdf') { const t = await readPdf(source.file); if (t != null) { $('orig').value = t; run(); setStatus('Re-read the PDF.', 'ok'); } }
+  }));
+
+  $('save').addEventListener('click', () => {
+    if (!latest.trim()) return;
+    const base = source ? source.name.replace(/\.[^.]+$/, '') : 'text';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([latest], { type: 'text/plain;charset=utf-8' }));
+    a.download = base + '-clean.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus(`Saved ${a.download}.`, 'ok');
+  });
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(latest); setStatus('Copied.', 'ok'); } catch { $('clean').select(); setStatus('Select-all done; press Ctrl+C.'); }
+  });
+  $('adopt').addEventListener('click', () => { if (latest.trim()) { $('orig').value = latest; run(); setStatus('Cleaned text is now the original.'); } });
+
+  // Hand the cleaned text to another app through its saved settings (same origin).
+  $('sendTo').addEventListener('change', () => {
+    const app = $('sendTo').value; $('sendTo').value = '';
+    if (!app || !latest.trim()) return;
+    const key = app + '-v1';
+    try {
+      const s = JSON.parse(localStorage.getItem(key) || '{}');
+      s.text = latest;
+      localStorage.setItem(key, JSON.stringify(s));
+      location.href = `../${app}/`;
+    } catch { setStatus('Could not hand it over (too big for the browser to store). Save .txt and use Load text… there.', 'error'); }
+  });
+
+  $('orig').addEventListener('input', changed);
+  document.querySelectorAll('.panel input, .panel select, .panel textarea').forEach((el) => { el.addEventListener('input', changed); el.addEventListener('change', changed); });
+  loadOptions();
+  run();
+  </script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wandering Fill</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: #fbf6f1; border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    select, button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { min-height: 1.4em; color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    main { padding: 24px 16px 60px; display: flex; justify-content: center; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+    #panel { width: 300px; background: #fbf6f1; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; position: sticky; top: 76px; }
+    #panel h2 { font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+    .row { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin-bottom: 10px; }
+    .row input { grid-column: 1 / -1; width: 100%; accent-color: var(--ink); }
+    .row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; }
+    .field input[type=number] { width: 90px; font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .btns button { padding: 6px 10px; font-size: 14px; }
+    #ink { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    @media (max-width: 960px) { #panel { position: static; width: 100%; max-width: 576px; } }
+    #paper { width: 100%; max-width: 576px; box-shadow: 0 2px 14px rgba(0,0,0,.18); background: #fbf6f1; }
+    #paper canvas { display: block; width: 100% !important; height: auto !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <label>Length
+      <select id="length">
+        <option value="80">80 mm (test)</option>
+        <option value="160" selected>160 mm</option>
+        <option value="240">240 mm</option>
+      </select>
+    </label>
+    <button id="print" class="primary">Print</button>
+    <button id="save">Save PNG</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+  <main>
+    <aside id="panel">
+      <h2>Wandering fill</h2>
+      <div id="sliders"></div>
+      <div class="field"><label for="corner">Starts in</label><select id="corner"></select></div>
+      <div class="field"><label for="style">Body</label>
+        <select id="style"><option value="tube">Hollow tube</option><option value="line">Solid line</option></select></div>
+      <div class="field"><label for="border">Draw the border</label><input type="checkbox" id="border" checked></div>
+      <div class="field"><label for="fillgaps">Fill leftover gaps with new lines</label><input type="checkbox" id="fillgaps" checked></div>
+      <div class="field"><label for="reseed">New line after each print</label><input type="checkbox" id="reseed" checked></div>
+      <div class="field"><label for="seed">Seed</label><input type="number" id="seed" min="1" step="1" value="1"></div>
+      <div class="btns">
+        <button id="restart">Replay</button>
+        <button id="shuffle">Shuffle seed</button>
+        <button id="reset">Reset</button>
+      </div>
+      <div id="ink"></div>
+    </aside>
+    <div id="paper"></div>
+  </main>
+  <script src="sketch.js"></script>
+</body>
+</html>

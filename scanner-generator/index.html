@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan → Texture → Print</title>
+<style>
+  :root { --bg:#14151a; --panel:#1c1e26; --line:#2d3040; --fg:#e6e7ee; --dim:#8b8fa3; --acc:#ffb347; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 system-ui,sans-serif; display:flex; height:100vh; overflow:hidden; }
+  aside { width:340px; flex:none; background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; padding:14px; }
+  main { flex:1; overflow:auto; display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
+  h1 { font-size:15px; margin:0 0 10px; letter-spacing:.04em; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--dim); margin:18px 0 8px; border-top:1px solid var(--line); padding-top:12px; }
+  label { display:block; margin:6px 0; }
+  label .row { display:flex; justify-content:space-between; color:var(--dim); font-size:12px; }
+  label .row b { color:var(--fg); font-weight:500; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  input[type=text], input[type=number], select { width:100%; background:#10111550; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 8px; font:inherit; }
+  button { background:#262938; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#1a1200; border-color:var(--acc); font-weight:600; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .check { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  .paper { background:#fff; box-shadow:0 8px 40px #000a; max-width:100%; }
+  .paper canvas { display:block; image-rendering:pixelated; max-width:100%; height:auto; }
+  #status { color:var(--dim); font-size:12px; min-height:1.4em; text-align:center; }
+  #history { display:flex; gap:8px; overflow-x:auto; max-width:100%; padding-bottom:6px; }
+  #history img { height:70px; background:#fff; cursor:pointer; border:2px solid transparent; image-rendering:pixelated; }
+  #history img:hover { border-color:var(--acc); }
+  video { width:100%; border-radius:6px; margin-top:6px; display:none; }
+  /* kiosk: what an end user sees */
+  #kioskMsg { display:none; font-size:28px; text-align:center; color:var(--dim); }
+  body.card #scanSec { display:none; }
+  body:not(.card) #cardSec { display:none; }
+  body.kiosk aside { display:none; }
+  body.kiosk #kioskMsg { display:block; }
+  body.kiosk main { justify-content:center; }
+  body.kiosk #history { display:none; }
+  small { color:var(--dim); }
+</style>
+</head>
+<body>
+<aside>
+  <h1>SCAN → TEXTURE → PRINT</h1>
+
+  <label><div class="row"><span>App mode</span></div>
+    <select id="app">
+      <option value="scan">Scan → texture</option>
+      <option value="card">Business card (button)</option>
+    </select></label>
+
+  <div id="scanSec">
+    <label><div class="row"><span>Scanned data (type here to simulate a scan)</span></div>
+      <input type="text" id="data" value="0123456789012" autocomplete="off"></label>
+    <div class="btns">
+      <button id="randBtn">Random code</button>
+      <button id="camBtn">Camera scan</button>
+    </div>
+    <video id="cam" playsinline muted></video>
+  </div>
+
+  <div id="cardSec">
+    <h2>Business card</h2>
+    <label><div class="row"><span>Card source</span></div>
+      <select id="c_src">
+        <option value="layout">Built-in layout (text + texture)</option>
+        <option value="design">My own full design (image only)</option>
+      </select></label>
+    <label><div class="row"><span>Full card design (PNG / JPG)</span></div>
+      <input type="file" id="c_design" accept="image/*"></label>
+    <label><div class="row"><span>Fit</span></div>
+      <select id="c_fit"><option value="contain">Fit inside (no cropping)</option><option value="cover">Fill (crop edges)</option><option value="stretch">Stretch</option></select></label>
+    <div class="btns"><button id="c_designClear">Remove design</button></div>
+    <small>Design mode prints just your image — no text, texture or QR. Dither, contrast and threshold still apply. Use a 1.75:1 image for a perfect fit.</small>
+    <h2>Built-in layout</h2>
+    <label><div class="row"><span>Name</span></div><input type="text" id="c_name" value="Andrew Heath"></label>
+    <label><div class="row"><span>Title</span></div><input type="text" id="c_title" value="Artist / Developer"></label>
+    <label><div class="row"><span>Line 1 (email, phone…)</span></div><input type="text" id="c_l1" value="andrew.heath@vcfa.edu"></label>
+    <label><div class="row"><span>Line 2</span></div><input type="text" id="c_l2" value=""></label>
+    <label><div class="row"><span>QR code content (URL, vCard…)</span></div><input type="text" id="c_qr" value=""></label>
+    <label><div class="row"><span>Logo image (PNG / JPG / SVG)</span></div>
+      <input type="file" id="c_logo" accept="image/*"></label>
+    <div class="btns"><button id="c_logoClear">Remove logo</button></div>
+    <div id="cardSliders"></div>
+    <label><div class="row"><span>Orientation</span></div>
+      <select id="c_orient"><option value="land">Landscape (full paper width)</option><option value="port">Portrait (trim sides)</option></select></label>
+    <label><div class="row"><span>Texture placement</span></div>
+      <select id="c_style"><option value="side">Side / top band</option><option value="panel">Framed text panel</option></select></label>
+    <div class="check"><input type="checkbox" id="c_unique" checked><span>New texture on every press</span></div>
+    <div class="btns">
+      <button id="c_roll">Roll new texture</button>
+      <button id="c_keyBtn">Button key: <span id="c_keyLbl">Enter</span></button>
+    </div>
+    <input type="hidden" id="c_key" value="Enter">
+    <small>The button key is what your USB button types. In kiosk mode that key (or a click) prints a card.</small>
+  </div>
+
+  <h2>Generator</h2>
+  <label><div class="row"><span>Style</span></div>
+    <select id="mode">
+      <option value="flow">Flow field</option>
+      <option value="truchet">Truchet tiles</option>
+      <option value="rings">Interference rings</option>
+      <option value="contour">Contour map</option>
+      <option value="ca">Cellular automaton</option>
+    </select></label>
+  <div id="sliders"></div>
+
+  <h2>Output</h2>
+  <label><div class="row"><span>Paper width</span></div>
+    <select id="width">
+      <option value="384">58 mm (384 dots)</option>
+      <option value="576" selected>80 mm (576 dots)</option>
+      <option value="512">80 mm, narrow (512 dots)</option>
+    </select></label>
+  <label><div class="row"><span>Dither</span></div>
+    <select id="dither">
+      <option value="fs">Floyd–Steinberg</option>
+      <option value="atkinson">Atkinson</option>
+      <option value="bayer">Ordered (Bayer)</option>
+      <option value="threshold">Hard threshold</option>
+    </select></label>
+  <div class="check"><input type="checkbox" id="invert"><span>Invert</span></div>
+  <div class="check"><input type="checkbox" id="caption" checked><span>Print data as caption</span></div>
+
+  <h2>Printer (ESC/POS)</h2>
+  <div class="btns">
+    <button id="usbBtn">Connect USB</button>
+    <button id="serBtn">Connect Serial / BT</button>
+  </div>
+  <label><div class="row"><span>Serial baud rate</span></div><input type="number" id="baud" value="9600"></label>
+  <div class="check"><input type="checkbox" id="cut" checked><span>Feed &amp; cut after print (USB / Serial only; the hub printer always cuts)</span></div>
+  <div class="btns">
+    <button id="printBtn" class="primary">Print</button>
+    <button id="pngBtn">Save PNG</button>
+    <button id="binBtn">Save .bin</button>
+  </div>
+  <div id="printerState"><small>No printer connected</small></div>
+
+  <h2>Kiosk mode</h2>
+  <small>Hides the UI. A USB barcode scanner types the code like a keyboard and presses Enter, so the page just reacts: generate, then print. Press Esc to leave.</small>
+  <div class="check"><input type="checkbox" id="autoprint" checked><span>Auto-print on scan</span></div>
+  <div class="btns"><button id="kioskBtn" class="primary">Start kiosk mode</button></div>
+</aside>
+
+<main>
+  <div id="kioskMsg">Scan a code to begin</div>
+  <div class="paper"><canvas id="out"></canvas></div>
+  <div id="status"></div>
+  <div id="keylog" hidden style="font:12px/1.5 monospace;color:var(--dim);max-width:100%;word-break:break-all;text-align:left"></div>
+  <div id="history"></div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ---------- parameters (sliders) ----------
+const PARAMS = [
+  ['scale',      'Feature size',   8, 200, 40],
+  ['density',    'Density',        1,  10,  5],
+  ['complexity', 'Complexity',     1,   6,  3],
+  ['weight',     'Line weight',    1,  10,  3],
+  ['variation',  'Variation (reroll)', 0, 99, 0],
+  ['height',     'Length (dots)', 200, 1600, 600],
+  ['contrast',   'Contrast',    -100, 100, 20],
+  ['threshold',  'Threshold',     40, 215, 128],
+  ['nameSize',   'Name size %',   50, 200, 100, 'cardSliders'],
+  ['detailSize', 'Details size %', 50, 200, 100, 'cardSliders'],
+  ['logoSize',   'Logo size',     20, 100,  50, 'cardSliders'],
+];
+const P = {};
+const saved = (() => { try { return JSON.parse(localStorage.getItem('stp') || '{}'); } catch { return {}; } })();
+for (const [k, label, min, max, def, cont] of PARAMS) {
+  P[k] = saved[k] ?? def;
+  const el = document.createElement('label');
+  el.innerHTML = `<div class="row"><span>${label}</span><b id="v_${k}">${P[k]}</b></div>
+    <input type="range" id="s_${k}" min="${min}" max="${max}" value="${P[k]}">`;
+  $(cont || 'sliders').appendChild(el);
+  el.querySelector('input').addEventListener('input', e => {
+    P[k] = +e.target.value; $('v_' + k).textContent = P[k]; schedule();
+  });
+}
+for (const id of ['mode', 'width', 'dither']) if (saved[id]) $(id).value = saved[id];
+for (const id of ['invert', 'caption', 'autoprint', 'cut', 'c_unique']) if (id in saved) $(id).checked = saved[id];
+const CARD_IDS = ['app', 'c_src', 'c_fit', 'c_name', 'c_title', 'c_l1', 'c_l2', 'c_qr', 'c_orient', 'c_style', 'c_key'];
+for (const id of CARD_IDS) if (saved[id] != null) $(id).value = saved[id];
+$('c_keyLbl').textContent = $('c_key').value === ' ' ? 'Space' : $('c_key').value;
+
+// uploaded images (logo, full card design): downscaled and kept as data URLs so they survive reloads
+let logoURL = '', logoImg = null, designURL = '', designImg = null;
+function setImg(kind, url) {
+  if (kind === 'logo') { logoURL = url; logoImg = null; } else { designURL = url; designImg = null; }
+  if (!url) return schedule();
+  const im = new Image();
+  im.onload = () => { if (kind === 'logo') logoImg = im; else designImg = im; schedule(); };
+  im.src = url;
+}
+const setLogo = u => setImg('logo', u), setDesign = u => setImg('design', u);
+function readImage(file, maxDim) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const w = im.naturalWidth || 300, h = im.naturalHeight || 300, k = Math.min(1, maxDim / Math.max(w, h));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res({ url: c.toDataURL('image/png'), w: c.width, h: c.height });
+      };
+      im.onerror = () => rej(new Error('Could not read that image'));
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+$('c_logo').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (f) readImage(f, 500).then(r => setLogo(r.url), err => status(err.message));
+});
+$('c_logoClear').onclick = () => { $('c_logo').value = ''; setLogo(''); };
+$('c_design').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (f) readImage(f, 1200).then(r => {
+    $('c_orient').value = r.w >= r.h ? 'land' : 'port';      // match the card shape to the artwork
+    $('c_src').value = 'design'; setDesign(r.url);
+  }, err => status(err.message));
+});
+$('c_designClear').onclick = () => { $('c_design').value = ''; $('c_src').value = 'layout'; setDesign(''); };
+for (const id of ['mode', 'width', 'dither', 'invert', 'caption', 'data', 'c_unique', ...CARD_IDS]) $(id).addEventListener('input', schedule);
+
+function persist() {
+  const cardVals = Object.fromEntries(CARD_IDS.map(id => [id, $(id).value]));
+  try { localStorage.setItem('stp', JSON.stringify({ ...P, ...cardVals, logo: logoURL, design: designURL, c_unique: $('c_unique').checked,
+    mode: $('mode').value, width: $('width').value, dither: $('dither').value,
+    invert: $('invert').checked, caption: $('caption').checked,
+    autoprint: $('autoprint').checked, cut: $('cut').checked })); } catch {}
+}
+
+// ---------- seeded randomness ----------
+function xmur3(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return (h ^= h >>> 16) >>> 0; };
+}
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function makeNoise(rng) {
+  const perm = new Uint8Array(512), p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const grad = (h, x, y) => { switch (h & 7) { case 0: return x + y; case 1: return x - y; case 2: return -x + y; case 3: return -x - y;
+    case 4: return x; case 5: return -x; case 6: return y; default: return -y; } };
+  function perlin(x, y) {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255; x -= Math.floor(x); y -= Math.floor(y);
+    const u = fade(x), v = fade(y), a = perm[X] + Y, b = perm[X + 1] + Y;
+    const l = (t, p, q) => p + t * (q - p);
+    return l(v, l(u, grad(perm[a], x, y), grad(perm[b], x - 1, y)),
+                l(u, grad(perm[a + 1], x, y - 1), grad(perm[b + 1], x - 1, y - 1)));
+  }
+  return (x, y, oct = 1) => { let s = 0, amp = 1, f = 1, n = 0;
+    for (let i = 0; i < oct; i++) { s += amp * perlin(x * f, y * f); n += amp; amp *= .5; f *= 2; } return s / n; };
+}
+const TAU = Math.PI * 2;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---------- generators: draw grayscale (black ink on white) ----------
+function fieldToCanvas(ctx, W, H, fn) {
+  const t = document.createElement('canvas'); t.width = W; t.height = H;   // drawImage respects ctx transform/clip, putImageData doesn't
+  const tc = t.getContext('2d'), img = tc.createImageData(W, H), d = img.data;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    const g = fn(x, y) * 255; d[i] = d[i + 1] = d[i + 2] = g; d[i + 3] = 255;
+  }
+  tc.putImageData(img, 0, 0); ctx.drawImage(t, 0, 0);
+}
+const lw = p => Math.max(.6, p.weight * .5);
+
+const GEN = {
+  flow(ctx, W, H, p, rng, noise) {
+    const count = p.density * W * H / 3000, steps = 30 + p.density * 10, step = 2;
+    ctx.lineWidth = lw(p); ctx.lineCap = 'round'; ctx.strokeStyle = '#000';
+    for (let i = 0; i < count; i++) {
+      let x = rng() * W, y = rng() * H; ctx.beginPath(); ctx.moveTo(x, y);
+      for (let s = 0; s < steps; s++) {
+        const a = noise(x / p.scale, y / p.scale, p.complexity) * TAU * 1.5;
+        x += Math.cos(a) * step; y += Math.sin(a) * step; ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  },
+  truchet(ctx, W, H, p, rng) {
+    const c = Math.max(8, p.scale), types = Math.min(6, Math.max(2, p.complexity + 1));
+    ctx.lineWidth = lw(p) * 1.5; ctx.lineCap = 'round'; ctx.strokeStyle = ctx.fillStyle = '#000';
+    for (let y = 0; y < H + c; y += c) for (let x = 0; x < W + c; x += c) {
+      if (rng() > .35 + p.density * .065) continue;
+      const t = Math.floor(rng() * types), r = c / 2;
+      ctx.beginPath();
+      if (t === 0) { ctx.arc(x, y, r, 0, Math.PI / 2); ctx.moveTo(x + c + r, y + c); ctx.arc(x + c, y + c, r, Math.PI, Math.PI * 1.5); }
+      else if (t === 1) { ctx.arc(x + c, y, r, Math.PI / 2, Math.PI); ctx.moveTo(x + r, y + c); ctx.arc(x, y + c, r, Math.PI * 1.5, TAU); }
+      else if (t === 2) { ctx.moveTo(x, y); ctx.lineTo(x + c, y + c); }
+      else if (t === 3) { ctx.moveTo(x + c, y); ctx.lineTo(x, y + c); }
+      else if (t === 4) { ctx.arc(x + r, y + r, r * .6, 0, TAU); ctx.fill(); continue; }
+      else { ctx.moveTo(x + r, y); ctx.lineTo(x + r, y + c); ctx.moveTo(x, y + r); ctx.lineTo(x + c, y + r); }
+      ctx.stroke();
+    }
+  },
+  rings(ctx, W, H, p, rng) {
+    const n = p.complexity + 1, cs = [];
+    for (let i = 0; i < n; i++) cs.push([rng() * W, rng() * H, rng() * TAU, .7 + rng() * .6]);
+    const k = TAU / p.scale, w = .03 + p.weight * .02, bias = 1 + p.density * .15;
+    fieldToCanvas(ctx, W, H, (x, y) => {
+      let s = 0;
+      for (const [cx, cy, ph, f] of cs) s += Math.sin(Math.hypot(x - cx, y - cy) * k * f + ph);
+      s = Math.abs(s / n) * bias;
+      return smooth(w, w + .04, s);
+    });
+  },
+  contour(ctx, W, H, p, rng, noise) {
+    const levels = 2 + p.density * 1.5, w = .02 + p.weight * .012;
+    fieldToCanvas(ctx, W, H, (x, y) => {
+      const v = noise(x / p.scale, y / p.scale, p.complexity) * .5 + .5;
+      const d = Math.abs((v * levels) % 1 - .5);   // 0.5 at a contour line, 0 mid-band
+      return 1 - smooth(.5 - w * 1.2, .5 - w * .4, d);
+    });
+  },
+  ca(ctx, W, H, p, rng) {
+    const rules = [30, 90, 110, 45, 73, 105, 150, 18, 22, 126, 60, 106, 54, 57, 99, 193];
+    const rule = rules[Math.floor(rng() * rules.length)];
+    const c = Math.max(2, Math.round(p.scale / 8)), cols = Math.ceil(W / c), rows = Math.ceil(H / c);
+    const mirror = p.complexity > 2;
+    let row = new Uint8Array(cols);
+    const half = mirror ? Math.ceil(cols / 2) : cols;
+    for (let i = 0; i < half; i++) row[i] = rng() < p.density / 20 ? 1 : 0;
+    if (!row.some(Boolean)) row[half >> 1] = 1;
+    ctx.fillStyle = '#000';
+    for (let y = 0; y < rows; y++) {
+      if (mirror) for (let i = 0; i < half; i++) row[cols - 1 - i] = row[i];
+      for (let x = 0; x < cols; x++) if (row[x]) ctx.fillRect(x * c, y * c, c, c);
+      const nx = new Uint8Array(cols);
+      for (let x = 0; x < cols; x++) {
+        const idx = row[(x - 1 + cols) % cols] << 2 | row[x] << 1 | row[(x + 1) % cols];
+        nx[x] = rule >> idx & 1;
+      }
+      row = nx;
+    }
+  },
+};
+
+// ---------- dithering → bit array (1 = black dot) ----------
+function toBits(gray, W, H, mode, thr) {
+  const bits = new Uint8Array(W * H);
+  if (mode === 'threshold') { for (let i = 0; i < gray.length; i++) bits[i] = gray[i] < thr; return bits; }
+  if (mode === 'bayer') {
+    const M = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = (M[(y & 3) * 4 + (x & 3)] + .5) / 16 * 255 + (thr - 128);
+      bits[y * W + x] = gray[y * W + x] < t;
+    }
+    return bits;
+  }
+  const g = Float32Array.from(gray);
+  const spread = mode === 'fs'
+    ? [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]]
+    : [[1, 0, 1 / 8], [2, 0, 1 / 8], [-1, 1, 1 / 8], [0, 1, 1 / 8], [1, 1, 1 / 8], [0, 2, 1 / 8]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, old = g[i], nw = old < thr ? 0 : 255, err = old - nw;
+    bits[i] = nw === 0 ? 1 : 0;
+    for (const [dx, dy, f] of spread) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && xx < W && yy < H) g[yy * W + xx] += err * f;
+    }
+  }
+  return bits;
+}
+
+// ---------- business card ----------
+// libraries load from lib/ first so print mode never needs the internet; the CDN is only a fallback
+function loadScript(srcs) {
+  return new Promise((res, rej) => {
+    const next = i => {
+      if (i >= srcs.length) return rej(new Error('script not found'));
+      const s = document.createElement('script'); s.src = srcs[i]; s.onload = res;
+      s.onerror = () => { s.remove(); next(i + 1); }; document.head.appendChild(s);
+    };
+    next(0);
+  });
+}
+let qrLoad = null;
+function ensureQR() {
+  if (window.qrcode) return Promise.resolve();
+  return qrLoad ??= loadScript(['lib/qrcode.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'])
+    .catch(() => { qrLoad = null; status('QR library missing (no lib/qrcode.min.js and offline) — card printed without QR'); });
+}
+let cardSeed = 'first';
+
+function cardLayout(W) {
+  const land = $('c_orient').value === 'land';
+  const cw = land ? W : Math.round(W * .71 / 8) * 8;      // business card is 1.75:1
+  const ch = Math.round(land ? W / 1.75 : cw * 1.75);
+  return { land, cw, ch, ox: (W - cw) >> 1, H: ch };
+}
+
+function drawDesign(ctx, L) {
+  const { cw, ch, ox, land } = L;
+  ctx.fillStyle = '#fff'; ctx.fillRect(ox, 0, cw, ch);
+  if (!designImg) {
+    ctx.fillStyle = '#000'; ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Upload a design image', ox + cw / 2, ch / 2); return;
+  }
+  const iw = designImg.width, ih = designImg.height, fit = $('c_fit').value;
+  const s = fit === 'cover' ? Math.max(cw / iw, ch / ih) : Math.min(cw / iw, ch / ih);
+  const w = fit === 'stretch' ? cw : iw * s, h = fit === 'stretch' ? ch : ih * s;
+  ctx.save(); ctx.beginPath(); ctx.rect(ox, 0, cw, ch); ctx.clip();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(designImg, ox + (cw - w) / 2, (ch - h) / 2, w, h);
+  ctx.restore();
+  if (!land) { ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(ox + .5, .5, cw - 1, ch - 1); }  // trim guide
+}
+
+function drawCard(ctx, L, rng, noise) {
+  const { cw, ch, ox, land } = L, panel = $('c_style').value === 'panel', m = Math.round(cw * .05);
+  const T = panel ? [0, 0, cw, ch] : land ? [0, 0, Math.round(cw * .34), ch] : [0, 0, cw, Math.round(ch * .3)];
+  const X = panel ? [m, m, cw - 2 * m, ch - 2 * m]
+    : land ? [T[2], 0, cw - T[2], ch] : [0, T[3], cw, ch - T[3]];
+
+  ctx.save(); ctx.translate(ox, 0);
+  ctx.beginPath(); ctx.rect(...T); ctx.clip();
+  GEN[$('mode').value](ctx, cw, ch, P, rng, noise);
+  ctx.restore(); ctx.save(); ctx.translate(ox, 0);
+
+  ctx.fillStyle = '#fff'; ctx.fillRect(...X);
+  ctx.strokeStyle = ctx.fillStyle = '#000'; ctx.lineWidth = 3;
+  if (panel) ctx.strokeRect(X[0] + 1.5, X[1] + 1.5, X[2] - 3, X[3] - 3);
+  else { ctx.beginPath(); if (land) { ctx.moveTo(T[2], 0); ctx.lineTo(T[2], ch); } else { ctx.moveTo(0, T[3]); ctx.lineTo(cw, T[3]); } ctx.stroke(); }
+  if (!land) ctx.strokeRect(1.5, 1.5, cw - 3, ch - 3);       // outline so the sides can be trimmed
+
+  const pad = Math.round(Math.min(X[2], X[3]) * .08) + 6;
+  const qrText = $('c_qr').value.trim();
+  let qr = null, qs = 0, mod = 0, qy = 0;
+  if (qrText) {
+    if (window.qrcode) {
+      qr = qrcode(0, 'M'); qr.addData(qrText); qr.make();
+      const n = qr.getModuleCount() + 4, maxS = land ? Math.min(X[3] - 2 * pad, X[2] * .4) : Math.min(X[2] - 2 * pad, X[3] * .4);
+      mod = Math.max(2, Math.floor(maxS / n)); qs = mod * n;
+    } else ensureQR().then(schedule);
+  }
+  if (qr) {
+    const qx = X[0] + X[2] - pad - qs, n = qr.getModuleCount();
+    qy = X[1] + X[3] - pad - qs;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+      if (qr.isDark(r, c)) ctx.fillRect(qx + (c + 2) * mod, qy + (r + 2) * mod, mod, mod);
+  }
+
+  // logo / PNG: top-right of the text area; text lines that overlap it get narrower
+  let lw = 0, lh = 0, ly = X[1] + pad;
+  if (logoImg) {
+    const box = Math.min(X[2] * .32, X[3] * .4) * P.logoSize / 50, cap = Math.min(X[2] - 2 * pad, X[3] - 2 * pad);
+    const sc = Math.min(Math.min(box, cap) / logoImg.width, Math.min(box, cap) / logoImg.height);
+    lw = logoImg.width * sc; lh = logoImg.height * sc;
+    ctx.drawImage(logoImg, X[0] + X[2] - pad - lw, ly, lw, lh);
+  }
+  const reserve = (top, h) => {
+    let r = 0;
+    if (lw && top < ly + lh && top + h > ly) r = lw + pad;
+    if (qr && top < qy + qs && top + h > qy) r = Math.max(r, qs + pad);
+    return r;
+  };
+
+  let y = X[1] + pad;
+  const line = (txt, weight, maxPx, family = 'sans-serif') => {
+    if (!txt) return;
+    const avail = X[2] - 2 * pad - reserve(y, maxPx * 1.25);
+    let s = maxPx; const set = () => ctx.font = `${weight} ${s}px ${family}`; set();
+    while (ctx.measureText(txt).width > avail && s > maxPx * .85) { s--; set(); }   // shrink a little, then wrap
+    const wrap = () => {                                  // break at spaces, and after @ or / (emails, URLs)
+      const out = []; let cur = '';
+      for (const w of txt.split(/(?<=[@/ ])/)) {
+        const t = cur + w;
+        if (cur && ctx.measureText(t.trimEnd()).width > avail) { out.push(cur.trimEnd()); cur = w; } else cur = t;
+      }
+      out.push(cur.trimEnd()); return out;
+    };
+    let lines = wrap();
+    while (lines.some(l => ctx.measureText(l).width > avail) && s > 9) { s--; set(); lines = wrap(); }
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    for (const l of lines) { ctx.fillText(l, X[0] + pad, y); y += s * 1.25; }
+  };
+  const ns = P.nameSize / 100, ds = P.detailSize / 100;
+  line($('c_name').value, 'bold', ch * .15 * ns);
+  line($('c_title').value, '600', ch * .075 * ds);
+  y += ch * .02; ctx.fillRect(X[0] + pad, y, Math.min(X[2] - 2 * pad, cw * .25), 3); y += ch * .05 * ds;
+  line($('c_l1').value, 'bold', ch * .07 * ds);
+  line($('c_l2').value, 'bold', ch * .07 * ds);
+  ctx.restore();
+}
+
+let busy = false;
+async function onButton() {
+  if (busy) return;
+  busy = true;
+  if ($('c_unique').checked) cardSeed = Math.random().toString(36).slice(2, 8);
+  render(); addHistory(); status('Card ' + cardSeed);
+  if ($('autoprint').checked) await doPrint();
+  setTimeout(() => busy = false, 1500);     // debounce so a held/bouncing button can't spam the printer
+}
+$('c_roll').onclick = () => { cardSeed = Math.random().toString(36).slice(2, 8); schedule(); };
+let capturingKey = false;
+$('c_keyBtn').onclick = e => { capturingKey = true; $('c_keyLbl').textContent = 'press a key…'; e.target.blur(); };
+
+// ---------- render pipeline ----------
+const out = $('out'), octx = out.getContext('2d');
+const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+let current = null;   // { bits, W, H, data }
+
+function render() {
+  persist();
+  const card = $('app').value === 'card';
+  document.body.classList.toggle('card', card);
+  $('kioskMsg').textContent = card ? 'Press the button for your card' : 'Scan a code to begin';
+  const W = +$('width').value, L = card ? cardLayout(W) : null, H = card ? L.H : P.height;
+  const data = card ? 'card ' + cardSeed : ($('data').value || ' ');
+  const seed = xmur3((card ? cardSeed : data) + '|' + P.variation + '|' + $('mode').value)();
+  const rng = mulberry32(seed), noise = makeNoise(rng);
+
+  work.width = W; work.height = H;
+  wctx.fillStyle = '#fff'; wctx.fillRect(0, 0, W, H);
+  if (card) ($('c_src').value === 'design' ? drawDesign(wctx, L) : drawCard(wctx, L, rng, noise));
+  else GEN[$('mode').value](wctx, W, H, P, rng, noise);
+
+  if (!card && $('caption').checked) {
+    wctx.fillStyle = '#fff'; wctx.fillRect(0, H - 34, W, 34);
+    wctx.fillStyle = '#000'; wctx.font = 'bold 16px monospace'; wctx.textAlign = 'center'; wctx.textBaseline = 'middle';
+    wctx.fillRect(0, H - 34, W, 2);
+    wctx.fillText(data.length > 34 ? data.slice(0, 33) + '…' : data, W / 2, H - 15);
+  }
+
+  const px = wctx.getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
+  const cf = 259 * (P.contrast + 255) / (255 * (259 - P.contrast));
+  for (let i = 0; i < gray.length; i++) {
+    let g = px[i * 4]; g = (g - 128) * cf + 128;
+    gray[i] = g < 0 ? 0 : g > 255 ? 255 : g;
+  }
+  const inv = $('invert').checked;
+  let bits = toBits(gray, W, H, $('dither').value, P.threshold);
+  if (inv) for (let i = 0; i < bits.length; i++) bits[i] ^= 1;
+
+  out.width = W; out.height = H;
+  const img = octx.createImageData(W, H);
+  for (let i = 0; i < bits.length; i++) { const v = bits[i] ? 20 : 255; img.data.set([v, v, v, 255], i * 4); }
+  octx.putImageData(img, 0, 0);
+  current = { bits, W, H, data };
+}
+let pending = false;
+function schedule() { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; render(); }); }
+
+// ---------- ESC/POS ----------
+function escpos(bits, W, H, cut) {
+  const bpr = W / 8, parts = [Uint8Array.of(0x1B, 0x40)];          // ESC @
+  const BAND = 128;                                                 // rows per GS v 0 block
+  for (let y0 = 0; y0 < H; y0 += BAND) {
+    const h = Math.min(BAND, H - y0), buf = new Uint8Array(8 + bpr * h);
+    buf.set([0x1D, 0x76, 0x30, 0, bpr & 255, bpr >> 8, h & 255, h >> 8]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++)
+      if (bits[(y0 + y) * W + x]) buf[8 + y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    parts.push(buf);
+  }
+  parts.push(Uint8Array.of(0x1B, 0x64, 4));                         // feed 4 lines
+  if (cut) parts.push(Uint8Array.of(0x1D, 0x56, 0x42, 0x00));       // partial cut with feed
+  const total = parts.reduce((n, p) => n + p.length, 0), all = new Uint8Array(total);
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return all;
+}
+
+// ---------- printer transports ----------
+let printer = null;   // { name, write(bytes) }
+function setPrinter(p) { printer = p; $('printerState').innerHTML = `<small>${p ? '● ' + p.name : 'No printer connected'}</small>`; }
+
+async function openUsb(dev) {
+  await dev.open();
+  if (!dev.configuration) await dev.selectConfiguration(1);
+  let ifc, ep;
+  for (const i of dev.configuration.interfaces) for (const a of i.alternates) for (const e of a.endpoints)
+    if (e.direction === 'out' && e.type === 'bulk' && !ep) { ifc = i; ep = e; }
+  if (!ep) throw new Error('No bulk OUT endpoint found');
+  await dev.claimInterface(ifc.interfaceNumber);
+  setPrinter({ name: 'USB: ' + (dev.productName || 'printer'), async write(bytes) {
+    for (let i = 0; i < bytes.length; i += 4096) await dev.transferOut(ep.endpointNumber, bytes.slice(i, i + 4096));
+  } });
+}
+$('usbBtn').onclick = async () => {
+  // empty filter list shows every USB device; many receipt printers report a vendor-specific class
+  try { await openUsb(await navigator.usb.requestDevice({ filters: [] })); }
+  catch (e) { status('USB: ' + e.message); }
+};
+$('serBtn').onclick = async () => {
+  try {
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate: +$('baud').value || 9600 });
+    const w = port.writable.getWriter();
+    setPrinter({ name: 'Serial port', async write(bytes) {
+      for (let i = 0; i < bytes.length; i += 1024) await w.write(bytes.slice(i, i + 1024));
+    } });
+  } catch (e) { status('Serial: ' + e.message); }
+};
+if (navigator.usb) navigator.usb.getDevices().then(ds => ds[0] && !printer && openUsb(ds[0]).catch(() => {}));  // reuse earlier permission
+
+// Generative Flowers print server (server.py in the parent folder): finds the Epson by USB vendor id,
+// so the Brother is never written to. It takes a 1-bit raster at exactly 576 dots wide and does the cut itself.
+function packRaster576(bits, W, H) {
+  const bpr = 72, off = (576 - W) >> 1, out = new Uint8Array(bpr * H);      // narrower paper settings are centred
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (bits[y * W + x]) { const X = x + off; out[y * bpr + (X >> 3)] |= 0x80 >> (X & 7); }
+  return out;
+}
+function b64(bytes) {
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function probeHubPrinter() {
+  fetch('/api/printer').then(r => r.json()).then(j => {
+    if (j.found && j.writable) {
+      if (!printer || !printer.hub) setPrinter({ hub: true, name: 'Epson (' + j.target + ')', async printRaster(bits, W, H) {
+        const r = await fetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: 576, height: H, data: b64(packRaster576(bits, W, H)), cutMarginMm: 5 }) });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error || 'HTTP ' + r.status);
+      } });
+    } else if (printer && printer.hub) setPrinter(null);
+  }).catch(() => { if (printer && printer.hub) setPrinter(null); });   // not served by the hub: WebUSB / Serial only
+}
+
+function status(t) { $('status').textContent = t; }
+
+async function doPrint() {
+  if (!current) return;
+  const bytes = escpos(current.bits, current.W, current.H, $('cut').checked);
+  if (!printer) { status(`No printer connected — would have sent ${bytes.length.toLocaleString()} bytes`); return false; }
+  status('Printing…');
+  try { await (printer.printRaster ? printer.printRaster(current.bits, current.W, current.H) : printer.write(bytes)); status('Printed ✓'); return true; }
+  catch (e) { status('Print failed: ' + e.message); return false; }
+}
+$('printBtn').onclick = doPrint;
+$('pngBtn').onclick = () => { const a = document.createElement('a'); a.href = out.toDataURL('image/png'); a.download = 'texture.png'; a.click(); };
+$('binBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([escpos(current.bits, current.W, current.H, $('cut').checked)]));
+  a.download = 'texture.escpos.bin'; a.click();
+};
+
+// ---------- scan handling ----------
+const hist = [];
+function addHistory() {
+  const img = new Image(); img.src = out.toDataURL(); img.title = current.data;
+  const d = current.data;
+  img.onclick = () => { $('data').value = d; schedule(); };
+  $('history').prepend(img); hist.push(img);
+  while (hist.length > 15) hist.shift().remove();
+}
+async function onScan(code) {
+  $('data').value = code;
+  render();
+  status(`Scanned: ${code}`);
+  addHistory();
+  if ($('autoprint').checked) await doPrint();
+}
+
+// open the page with ?debug to see every key event it receives (what a scanner actually types)
+if (location.search.includes('debug')) {
+  const kl = $('keylog'), evs = []; let t0 = performance.now();
+  kl.hidden = false; kl.textContent = 'Key monitor on: scan a code…';
+  window.addEventListener('keydown', e => {
+    const t = performance.now(), d = Math.round(t - t0); t0 = t;
+    const mods = (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.metaKey ? 'Meta+' : '');
+    evs.push(`[${mods}${JSON.stringify(e.key)}|${e.code}|+${d}ms|${e.target.tagName}]`);
+    if (evs.length > 60) evs.shift();
+    kl.textContent = `${evs.length} key events: ` + evs.join(' ');
+  }, true);
+}
+
+// keyboard-wedge scanner: fast keystrokes ending in Enter
+let buf = '', last = 0, gaps = [], idleTimer = null;
+window.addEventListener('keydown', e => {
+  const kiosk = document.body.classList.contains('kiosk');
+  if (capturingKey) {
+    e.preventDefault(); capturingKey = false; $('c_key').value = e.key;
+    $('c_keyLbl').textContent = e.key === ' ' ? 'Space' : e.key; return persist();
+  }
+  if (e.key === 'Escape' && kiosk) return exitKiosk();
+  if (kiosk && $('app').value === 'card') {
+    if (e.key === ($('c_key').value || 'Enter')) { e.preventDefault(); if (!e.repeat) onButton(); }
+    return;
+  }
+  const t = e.target.tagName;
+  if (!kiosk && (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const now = performance.now();
+  if (now - last > 300) { buf = ''; gaps = []; } else if (buf) gaps.push(now - last);
+  last = now; clearTimeout(idleTimer);
+  if (e.key === 'Enter') { if (buf.length) onScan(buf); buf = ''; gaps = []; e.preventDefault(); }
+  else if (e.key.length === 1) {
+    buf += e.key; status('Reading… ' + buf);
+    // some scanners send no Enter: a fast burst of keys that then goes quiet is a scan, not typing
+    idleTimer = setTimeout(() => {
+      const avg = gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1);
+      if (buf.length >= 2 && gaps.length && avg < 50) { const c = buf; buf = ''; gaps = []; onScan(c); }
+    }, 150);
+  }
+});
+
+async function enterKiosk() {
+  document.body.classList.add('kiosk'); persist();
+  try { await document.documentElement.requestFullscreen(); } catch {}
+  document.activeElement && document.activeElement.blur();
+}
+function exitKiosk() { document.body.classList.remove('kiosk'); if (document.fullscreenElement) document.exitFullscreen(); }
+$('kioskBtn').onclick = enterKiosk;
+document.querySelector('.paper').addEventListener('click', () => {      // touchscreen / mouse fallback in kiosk card mode
+  if (document.body.classList.contains('kiosk') && $('app').value === 'card') onButton();
+});
+
+$('randBtn').onclick = () => {
+  let s = ''; for (let i = 0; i < 13; i++) s += Math.floor(Math.random() * 10);
+  $('data').value = s; schedule();
+};
+
+// ---------- camera scanning (for testing without a hardware scanner) ----------
+let stream = null, camTimer = null, lastCode = '', lastAt = 0;
+$('camBtn').onclick = async () => {
+  const v = $('cam');
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(camTimer); v.style.display = 'none'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    v.srcObject = stream; v.style.display = 'block'; await v.play();
+    let detect;
+    if ('BarcodeDetector' in window) {
+      const bd = new BarcodeDetector();
+      detect = async () => (await bd.detect(v))[0]?.rawValue;
+    } else {
+      await loadScript(['lib/jsQR.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js']);
+      const c = document.createElement('canvas'), cx = c.getContext('2d', { willReadFrequently: true });
+      detect = async () => { c.width = v.videoWidth; c.height = v.videoHeight; cx.drawImage(v, 0, 0);
+        return jsQR(cx.getImageData(0, 0, c.width, c.height).data, c.width, c.height)?.data; };
+      status('Browser has no BarcodeDetector — falling back to QR-only (jsQR)');
+    }
+    camTimer = setInterval(async () => {
+      const code = await detect().catch(() => null);
+      if (code && (code !== lastCode || performance.now() - lastAt > 3000)) { lastCode = code; lastAt = performance.now(); onScan(code); }
+    }, 250);
+  } catch (e) { status('Camera: ' + e.message); }
+};
+
+setLogo(saved.logo || ''); setDesign(saved.design || '');
+probeHubPrinter(); setInterval(probeHubPrinter, 10000);
+if (location.hash === '#kiosk') document.body.classList.add('kiosk');   // start.sh kiosk
+render();
+</script>
+</body>
+</html>

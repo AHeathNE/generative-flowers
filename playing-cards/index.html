@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playing cards</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Inter:wght@400;700&family=Lora:wght@400;700&family=Permanent+Marker&family=Playfair+Display:wght@400;700&family=Space+Mono:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <style>
+    :root { --paper: #fbf6f1; --ink: #1b1b1b; --muted: #7a726b; --pink: #ff6ea5; --red: #e10a1e; --card: #fff; --line: #eadfd6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+    header a { color: var(--muted); text-decoration: none; }
+    h1 { font: normal 20px Georgia, serif; margin: 0; flex: 1; }
+    .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #eee; }
+    .chip[data-kind=ok] { background: #dff3df; } .chip[data-kind=warn] { background: #fde2d3; }
+    .wrap { display: grid; grid-template-columns: minmax(310px, 410px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+    @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin: 0 0 12px; padding: 10px 14px 12px; }
+    legend { font-weight: 600; padding: 0 6px; }
+    label { display: grid; grid-template-columns: 118px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+    label.wide { grid-template-columns: 118px 1fr; }
+    label.chk { grid-template-columns: auto 1fr; }
+    input[type=text], input[type=number], select { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    input[type=range] { width: 100%; }
+    .val { min-width: 54px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .seg button { flex: 1; }
+    button { font: inherit; padding: 5px 12px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; padding: 9px 16px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+    .chips button { min-width: 36px; padding: 4px 6px; }
+    .suits button { font-size: 20px; line-height: 1; width: 48px; padding: 4px 0; font-family: "DejaVu Sans", "Noto Sans Symbols 2", sans-serif; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+    .preview { position: sticky; top: 10px; }
+    .stage { background: #cfc8c0; border-radius: 10px; padding: 14px; overflow: auto; max-height: 72vh; text-align: center; }
+    #cv { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); image-rendering: pixelated; }
+    .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .info { color: var(--muted); flex: 1; min-width: 200px; }
+    .info b { color: var(--ink); }
+    #status[data-kind=ok] { color: #1b7a1b; } #status[data-kind=error] { color: var(--red); }
+    .warn { color: var(--red); }
+    .deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-top: 14px; }
+    .deck canvas { width: 100%; height: auto; background: #fff; border: 1px solid #bbb; border-radius: 4px; cursor: pointer; display: block; }
+    .deck .t { padding: 3px; border-radius: 6px; text-align: center; font-size: 11px; color: var(--muted); cursor: pointer; }
+    .deck .t.sel { background: var(--pink); color: #fff; }
+    .deck .t.off canvas { opacity: .3; }
+    .printrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<header>
+  <a href="../">&larr; All</a>
+  <h1>Playing cards</h1>
+  <span id="printer" class="chip">Checking printer&hellip;</span>
+</header>
+
+<div class="wrap">
+  <div>
+    <fieldset>
+      <legend>Card</legend>
+      <label class="wide">Size<select id="preset">
+        <option value="max">Largest that fits (72 &times; 100.8)</option>
+        <option value="poker">Poker (63.5 &times; 88.9)</option>
+        <option value="bridge">Bridge (57 &times; 89)</option>
+        <option value="tarot">Tarot (70 &times; 120)</option>
+        <option value="custom">Custom</option>
+      </select></label>
+      <label><span>Short side</span><input type="number" id="shortMm" min="20" max="72" step="0.1"><span class="val">mm</span></label>
+      <label><span>Long side</span><input type="number" id="longMm" min="40" max="240" step="0.1"><span class="val">mm</span></label>
+      <div class="row seg" id="orientSeg" style="margin:8px 0 4px">
+        <button data-orient="portrait">Portrait</button>
+        <button data-orient="landscape">Landscape</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="side"> <span>On its side: long edge across the paper (smaller cards)</span></label>
+      <label><span>Long edge across</span><input type="number" id="acrossMm" min="20" max="72" step="0.1"><span class="val">mm</span></label>
+      <label class="wide">Turn when printed<select id="turn">
+        <option value="ccw">Read strip turned clockwise</option>
+        <option value="cw">Read strip turned anticlockwise</option>
+      </select></label>
+      <label class="wide">Border<select id="border">
+        <option value="none">None</option>
+        <option value="line">Thin line</option>
+        <option value="rounded">Rounded corners</option>
+      </select></label>
+      <p class="hint" id="sizeHint"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Name (corner index)</legend>
+      <label class="wide">Font<select id="font">
+        <option value='"Century Schoolbook", "C059", serif'>Century Schoolbook</option>
+        <option value='"Times New Roman", "Liberation Serif", serif'>Times New Roman</option>
+        <option value='Arial, "Liberation Sans", sans-serif'>Arial</option>
+        <option value='Georgia, "DejaVu Serif", serif'>Georgia</option>
+        <option value='"Inter", "DejaVu Sans", sans-serif'>Sans</option>
+        <option value='"Playfair Display", Georgia, serif'>Playfair Display</option>
+        <option value='"Lora", Georgia, serif'>Lora</option>
+        <option value='"Anton", Impact, sans-serif'>Anton</option>
+        <option value='"Bebas Neue", Impact, sans-serif'>Bebas Neue</option>
+        <option value='"Space Mono", "DejaVu Sans Mono", monospace'>Space Mono</option>
+        <option value='"Special Elite", "Courier New", monospace'>Special Elite</option>
+        <option value='"Caveat", cursive'>Caveat</option>
+        <option value='"Permanent Marker", cursive'>Permanent Marker</option>
+      </select></label>
+      <label class="chk"><input type="checkbox" id="bold"> <span>Bold</span></label>
+      <label><span>Size</span><input type="range" id="idxMm" min="4" max="18" step="0.5"><span class="val" id="idxMmV"></span></label>
+      <label><span>Corner movement</span><input type="range" id="jitter" min="0" max="100" step="1"><span class="val" id="jitterV"></span></label>
+      <label class="chk"><input type="checkbox" id="suitUnder"> <span>Small suit under the name</span></label>
+      <label class="chk"><input type="checkbox" id="mirror"> <span>Repeat upside down in the opposite corner</span></label>
+      <label class="chk"><input type="checkbox" id="grid"> <span>Show the 4 &times; 4 grid in the preview</span></label>
+      <p class="hint">The name sits in the top-left cell of a 4 &times; 4 grid. 0% keeps it in the classic spot; 100% lets it land anywhere in that cell.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Icons</legend>
+      <label class="wide">Icon font<select id="iconFont">
+        <option value='"Times New Roman"'>Times New Roman</option>
+        <option value='"Arial"'>Arial</option>
+        <option value='"Liberation Serif"'>Liberation Serif</option>
+        <option value='"Liberation Sans"'>Liberation Sans</option>
+        <option value='"DejaVu Sans"'>DejaVu Sans</option>
+        <option value='"DejaVu Serif"'>DejaVu Serif</option>
+        <option value='"Segoe UI Symbol"'>Segoe UI Symbol</option>
+        <option value='"Noto Sans Symbols2"'>Noto Sans Symbols2</option>
+        <option value='"Book Antiqua"'>Book Antiqua</option>
+        <option value='"Century Schoolbook"'>Century Schoolbook</option>
+        <option value='"Garamond"'>Garamond</option>
+        <option value='"Bookman Old Style"'>Bookman Old Style</option>
+        <option value='"Tahoma"'>Tahoma</option>
+        <option value='"Impact"'>Impact</option>
+        <option value='"Franklin Gothic Heavy"'>Franklin Gothic Heavy</option>
+        <option value='"Lucida Sans Unicode"'>Lucida Sans Unicode</option>
+        <option value='"Courier New"'>Courier New</option>
+        <option value="shapes">Drawn shapes (no font)</option>
+      </select></label>
+      <label><span>Icon size</span><input type="range" id="pipMm" min="5" max="30" step="0.5"><span class="val" id="pipMmV"></span></label>
+      <label><span>Size variation</span><input type="range" id="varPct" min="0" max="60" step="1"><span class="val" id="varPctV"></span></label>
+      <label><span>Evenness</span><input type="range" id="even" min="0" max="100" step="1"><span class="val" id="evenV"></span></label>
+      <label><span>Gap between</span><input type="range" id="gapMm" min="0" max="8" step="0.25"><span class="val" id="gapMmV"></span></label>
+      <label><span>Edge margin</span><input type="range" id="edgeMm" min="0" max="15" step="0.5"><span class="val" id="edgeMmV"></span></label>
+      <label class="wide">Rotation<select id="rotMode">
+        <option value="any">Any angle</option>
+        <option value="flip">Upright or upside down</option>
+        <option value="up">All upright</option>
+      </select></label>
+      <label class="wide">Red suits<select id="red">
+        <option value="outline">Outline</option>
+        <option value="hatch">Hatched</option>
+        <option value="solid">Solid (same as black)</option>
+      </select></label>
+      <label><span>Ace size &times;</span><input type="range" id="aceX" min="1" max="5" step="0.5"><span class="val" id="aceXV"></span></label>
+      <label class="wide">J / Q / K<select id="face">
+        <option value="count">11 / 12 / 13 icons</option>
+        <option value="single">One big icon</option>
+      </select></label>
+      <label><span>Jokers</span><input type="number" id="jokers" min="0" max="2" step="1"><span class="val"></span></label>
+      <p class="hint">Icon fonts use the real \u2660 \u2665 \u2666 \u2663 characters; each listed font has them. Jokers always use a drawn star.</p>
+      <p class="hint">Icons never overlap each other or the name. If a card is crowded, its icons shrink until they fit. Evenness 0 is pure chance; higher spreads them out.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Deck</legend>
+      <div class="chips suits" id="suitChips"></div>
+      <div class="chips" id="rankChips"></div>
+      <label><span>Seed</span><input type="number" id="seed" min="0" step="1"><span class="val"></span></label>
+      <div class="row">
+        <button id="newDeck" title="New seed: every card is dealt again">New deck</button>
+        <button id="rerollCard" title="Space">Re-roll this card</button>
+      </div>
+      <p class="hint">Every card is drawn from the seed, so the same seed gives the same deck. Re-rolling one card leaves the others alone.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Printing</legend>
+      <label><span>Blank above card</span><input type="number" id="marginTop" min="1" max="20" step="0.5"><span class="val">mm</span></label>
+      <label><span>Blank below card</span><input type="number" id="marginBottom" min="1" max="20" step="0.5"><span class="val">mm</span></label>
+      <label><span>Vertical</span><input type="number" id="vcal" min="90" max="110" step="0.1"><span class="val">%</span></label>
+      <label><span>Head to cutter</span><input type="number" id="headMm" min="0" max="30" step="0.1"><span class="val">mm</span></label>
+      <label><span>Cut feed</span><input type="number" id="feedMm" min="0" max="30" step="0.1"><span class="val">mm</span></label>
+      <p class="hint">Same calibration as the Tile printer: this printer's rows come out 1.9% short, so 101.9% stretches them and a card prints at its true length. Cards are sent as one strip with the cutter fired in the middle of the blank between cards (the first cut trims the blank leading strip).</p>
+      <div class="printrow">
+        <button class="primary" id="printOne">Print this card</button>
+        <button class="primary" id="printDeck">Print deck</button>
+        <button id="stop" hidden>Stop</button>
+      </div>
+      <p id="status" class="hint"></p>
+    </fieldset>
+  </div>
+
+  <div class="preview">
+    <div class="bar">
+      <div class="info" id="info"></div>
+      <label style="display:flex;gap:6px;margin:0;width:auto">Zoom <select id="zoom" style="width:auto">
+        <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option>
+      </select></label>
+      <button id="png">Save PNG</button>
+    </div>
+    <div class="stage"><canvas id="cv"></canvas></div>
+    <div id="deck" class="deck"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DOTS = 576, MM = 8, MAX_ROWS = 14000, KEY = 'playing-cards-v1', MAX_SHORT = 72;
+
+  // ---------- the deck ----------
+  const SUITS = [{ id: 'S', ch: '♠', name: 'Spades' }, { id: 'H', ch: '♥', name: 'Hearts' }, { id: 'D', ch: '♦', name: 'Diamonds' }, { id: 'C', ch: '♣', name: 'Clubs' }];
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const RANK_NAMES = ['Ace', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King'];
+  const PRESETS = { max: [72, 100.8], poker: [63.5, 88.9], bridge: [57, 89], tarot: [70, 120] };
+
+  const DEFAULTS = {
+    preset: 'max', side: false, acrossMm: 72, shortMm: 72, longMm: 100.8, turn: 'ccw', border: 'rounded',
+    font: '"Century Schoolbook", "C059", serif', bold: true, iconFont: '"Century Schoolbook"', idxMm: 9, jitter: 100, suitUnder: true, mirror: true, grid: true,
+    pipMm: 13, varPct: 25, even: 50, gapMm: 1.5, edgeMm: 4, rotMode: 'any', red: 'outline', aceX: 3, face: 'count', jokers: 0,
+    seed: 20241008, marginTop: 4, marginBottom: 4, vcal: 101.9, headMm: 10.4, feedMm: 2.8, zoom: '1',
+  };
+  // state that has no single form control
+  const st = { orient: 'portrait', suits: ['S', 'H', 'D', 'C'], ranks: RANKS.slice(), sel: 'S-A', salts: {} };
+  let S = { ...DEFAULTS }, token = 0, timer = 0, busy = false, stopFlag = false;
+  let viewCanvas = null;
+
+  const clamp = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+
+  // ---------- seeded randomness ----------
+  function hash(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+  // ---------- icon shapes (unit space: centred on 0, one unit tall) ----------
+  function polyPath(pts, h, cx, cy) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const k = h / (y1 - y0), p = new Path2D();
+    pts.forEach(([x, y], i) => { const X = (x - (x0 + x1) / 2) * k + cx, Y = (y - (y0 + y1) / 2) * k + cy; i ? p.lineTo(X, Y) : p.moveTo(X, Y); });
+    p.closePath(); return p;
+  }
+  const SHAPES = (() => {
+    const heart = []; for (let i = 0; i < 90; i++) { const t = i / 90 * Math.PI * 2; heart.push([16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]); }
+    const stem = new Path2D(); stem.moveTo(-0.035, 0.08); stem.quadraticCurveTo(-0.035, 0.4, -0.2, 0.5); stem.lineTo(0.2, 0.5); stem.quadraticCurveTo(0.035, 0.4, 0.035, 0.08); stem.closePath();
+    const clubs = new Path2D();
+    for (const [x, y, r] of [[0, -0.29, 0.2], [-0.235, 0.0, 0.2], [0.235, 0.0, 0.2], [0, -0.06, 0.16]]) { clubs.moveTo(x + r, y); clubs.arc(x, y, r, 0, Math.PI * 2); }
+    const star = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.21 : 0.52; star.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    return {
+      H: { parts: [polyPath(heart, 1, 0, 0)], red: true },
+      D: { parts: [polyPath([[0, -0.5], [0.36, 0], [0, 0.5], [-0.36, 0]], 1, 0, 0)], red: true },
+      S: { parts: [polyPath(heart.map(([x, y]) => [x, -y]), 0.78, 0, -0.11), stem], red: false },
+      C: { parts: [clubs, stem], red: false },
+      star: { parts: [polyPath(star, 1, 0, 0)], red: false },
+    };
+  })();
+
+  const SUIT_CH = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
+  const glyphCache = new Map();
+  const useGlyph = (kind) => S.iconFont !== 'shapes' && !!SUIT_CH[kind];
+  function glyphInfo(kind) {
+    const key = S.iconFont + kind; let i = glyphCache.get(key);
+    if (!i) {
+      mc.font = `100px ${S.iconFont}`; mc.textAlign = 'left'; mc.textBaseline = 'alphabetic';
+      const m = mc.measureText(SUIT_CH[kind]);
+      i = { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent, l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight };
+      i.h = i.asc + i.desc; i.aspect = (i.l + i.r) / i.h; glyphCache.set(key, i);
+    }
+    return i;
+  }
+  // a suit as a text character, scaled so its ink is `size` dots tall and centred on x, y
+  function drawGlyph(g, kind, x, y, size, rot, red) {
+    const gi = glyphInfo(kind), px = size * 100 / gi.h, k = px / 100, ch = SUIT_CH[kind];
+    const dx = -(gi.r - gi.l) / 2 * k, dy = (gi.asc - gi.desc) / 2 * k;
+    const style = (kind === 'H' || kind === 'D') ? (red === 'hatch' && size < 70 ? 'outline' : red) : 'solid';
+    g.save(); g.translate(x, y); g.rotate(rot);
+    g.font = `${px}px ${S.iconFont}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = g.strokeStyle = '#000';
+    if (style === 'solid') g.fillText(ch, dx, dy);
+    else {
+      g.lineJoin = 'round'; g.lineWidth = Math.max(2.8, size * 0.075); g.strokeText(ch, dx, dy);
+      if (style === 'hatch') {                 // hatch lines masked by the glyph
+        const n = Math.ceil(size * 1.5), oc = mk(n, n), og = oc.getContext('2d');
+        og.strokeStyle = '#000'; og.lineWidth = 1.8; og.beginPath();
+        for (let t = -n; t <= n; t += 6) { og.moveTo(t, 0); og.lineTo(t + n, n); }
+        og.stroke(); og.globalCompositeOperation = 'destination-in';
+        og.font = g.font; og.textAlign = 'left'; og.textBaseline = 'alphabetic'; og.fillStyle = '#000'; og.fillText(ch, dx + n / 2, dy + n / 2);
+        g.drawImage(oc, -n / 2, -n / 2);
+      }
+    }
+    g.restore();
+  }
+
+  function drawPip(g, kind, x, y, size, rot, red) {
+    if (useGlyph(kind)) return drawGlyph(g, kind, x, y, size, rot, red);
+    const sh = SHAPES[kind];
+    g.save(); g.translate(x, y); g.rotate(rot); g.scale(size, size);
+    g.fillStyle = g.strokeStyle = '#000';
+    const style = sh.red ? (red === 'hatch' && size < 70 ? 'outline' : red) : 'solid';
+    if (style === 'solid') sh.parts.forEach((p) => g.fill(p));
+    else {
+      const p = sh.parts[0];
+      g.lineJoin = 'round'; g.lineWidth = Math.max(2.8, size * 0.075) / size; g.stroke(p);
+      if (style === 'hatch') {
+        g.save(); g.clip(p); g.lineWidth = 1.8 / size; g.beginPath();
+        for (let k = -1.4; k <= 1.4; k += 6 / size) { g.moveTo(k - 0.7, -0.7); g.lineTo(k + 0.7, 0.7); }
+        g.stroke(); g.restore();
+      }
+    }
+    g.restore();
+  }
+
+  // ---------- dimensions ----------
+  function dims() {
+    let sh = clamp(S.shortMm, 20, MAX_SHORT, 72), lg = Math.max(sh, clamp(S.longMm, 40, 240, 100.8));
+    const land = st.orient === 'landscape';
+    // on its side: the long edge lies across the paper (at most 72 mm), the short edge follows in the same proportion
+    if (S.side) { const a = clamp(S.acrossMm, 20, MAX_SHORT, 72); sh = a * sh / lg; lg = a; }
+    // rot: the card's height runs across the paper, so the picture is turned a quarter turn on it
+    const rot = S.side ? !land : land;
+    return { sh, lg, land, rot, Wd: Math.round((land ? lg : sh) * MM), Hd: Math.round((land ? sh : lg) * MM) };
+  }
+
+  // ---------- one card's random layout ----------
+  const mc = document.createElement('canvas').getContext('2d');
+  const fontSpec = (px) => `${S.bold ? '700 ' : ''}${px}px ${S.font}`;
+
+  function deckCards(all) {
+    const out = [];
+    for (const s of SUITS) RANKS.forEach((r, i) => {
+      if (!all && !(st.suits.includes(s.id) && st.ranks.includes(r))) return;
+      out.push({ key: `${s.id}-${r}`, label: r, n: i + 1, face: i >= 10, suit: s, kind: s.id, title: `${RANK_NAMES[i]} of ${s.name}` });
+    });
+    const jk = all ? 2 : Math.min(2, S.jokers | 0);
+    for (let j = 1; j <= jk; j++) out.push({ key: `JK-${j}`, label: 'JK', n: 0, joker: true, kind: 'star', title: `Joker ${j}` });
+    return out;
+  }
+
+  const cache = new Map();
+  function layoutOf(card, d) {
+    const sig = [card.key, st.salts[card.key] || 0, d.Wd, d.Hd, S.seed, S.font, S.iconFont, S.bold, S.idxMm, S.jitter, S.suitUnder, S.mirror, S.pipMm, S.varPct, S.even, S.gapMm, S.edgeMm, S.rotMode, S.aceX, S.face].join('|');
+    let L = cache.get(sig);
+    if (L) return L;
+    if (cache.size > 400) cache.clear();
+    L = makeLayout(card, d); cache.set(sig, L); return L;
+  }
+
+  function makeLayout(card, d) {
+    const { Wd: W, Hd: H } = d, r = rng(hash(`${S.seed}|${card.key}|${st.salts[card.key] || 0}`));
+    // the name: rank over a small suit, free to move inside the top-left cell
+    const fpx = S.idxMm * MM;
+    mc.font = fontSpec(fpx);
+    const m = mc.measureText(card.label), asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+    const rw = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) || m.width;
+    const sh = S.suitUnder ? fpx * 0.8 : 0, gap = S.suitUnder ? fpx * 0.15 : 0;
+    const gw = Math.max(rw, sh * 0.95), gh = asc + desc + gap + sh;
+    const cw = W / 4, ch = H / 4, pad = 2.5 * MM;
+    const xMax = Math.max(pad, cw - gw - pad * 0.4), yMax = Math.max(pad, ch - gh - pad * 0.4), j = S.jitter / 100;
+    const ix = pad + (xMax - pad) * j * r(), iy = pad + (yMax - pad) * j * r();
+    const idx = { x: ix, y: iy, w: gw, h: gh, asc, desc, gap, sh, fits: gw + pad <= cw && gh + pad <= ch };
+    const keep = [{ x: ix, y: iy, w: gw, h: gh }];
+    if (S.mirror) keep.push({ x: W - ix - gw, y: H - iy - gh, w: gw, h: gh });
+
+    // the icons: random sequential placement with best-candidate spreading; shrink and retry if they will not fit
+    let n = card.joker ? 3 + Math.floor(r() * 5) : (card.face && S.face === 'single') ? 1 : card.n;
+    const big = (card.n === 1 || (card.face && S.face === 'single')) ? S.aceX : 1;
+    const edge = S.edgeMm * MM, gp = S.gapMm * MM, K = 1 + Math.round(S.even / 100 * 14), vr = S.varPct / 100;
+    const rf = useGlyph(card.kind) ? Math.max(0.55, glyphInfo(card.kind).aspect * 0.55) : 0.55;
+    let scale = 1, pips = null;
+    for (let attempt = 0; attempt < 40 && !pips; attempt++, scale *= 0.94) {
+      const sizes = Array.from({ length: n }, () => S.pipMm * MM * big * scale * (1 + vr * (r() * 2 - 1))).sort((a, b) => b - a);
+      const placed = []; let ok = true;
+      for (const size of sizes) {
+        const rad = size * rf;
+        if (W - 2 * edge - 2 * rad <= 0 || H - 2 * edge - 2 * rad <= 0) { ok = false; break; }
+        let best = null, bestScore = -Infinity;
+        for (let c = 0; c < K; c++) {
+          let cand = null;
+          for (let t = 0; t < 60 && !cand; t++) {
+            const x = edge + rad + r() * (W - 2 * edge - 2 * rad), y = edge + rad + r() * (H - 2 * edge - 2 * rad);
+            if (keep.some((b) => { const dx = x - Math.max(b.x, Math.min(x, b.x + b.w)), dy = y - Math.max(b.y, Math.min(y, b.y + b.h)); return Math.hypot(dx, dy) < rad + gp + 0.5 * MM; })) continue;
+            if (placed.some((q) => Math.hypot(x - q.x, y - q.y) < rad + q.rad + gp)) continue;
+            cand = { x, y, size, rad };
+          }
+          if (!cand) continue;
+          const score = placed.length ? Math.min(...placed.map((q) => Math.hypot(cand.x - q.x, cand.y - q.y) - cand.rad - q.rad)) : r();
+          if (score > bestScore) { bestScore = score; best = cand; }
+        }
+        if (!best) { ok = false; break; }
+        best.rot = S.rotMode === 'up' ? 0 : S.rotMode === 'flip' ? (r() < 0.5 ? 0 : Math.PI) : r() * Math.PI * 2;
+        placed.push(best);
+      }
+      if (ok) pips = placed;
+    }
+    return { idx, pips: pips || [], shrunk: scale < 0.999 ? scale / 0.94 : 1, kind: card.kind };
+  }
+
+  function drawIndex(g, card, L) {
+    const { idx } = L, cx = idx.x + idx.w / 2;
+    g.fillStyle = '#000'; g.font = fontSpec(S.idxMm * MM); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText(card.label, cx, idx.y + idx.asc);
+    if (S.suitUnder) drawPip(g, card.kind, cx, idx.y + idx.asc + idx.desc + idx.gap + idx.sh / 2, idx.sh, 0, S.red);
+  }
+
+  // draws one card, W x H dots, into g (white background included)
+  function drawCard(g, card, d) {
+    const { Wd: W, Hd: H } = d, L = layoutOf(card, d);
+    g.save();
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    if (S.border !== 'none') {
+      const bw = 3.2, i = bw / 2 + 1;
+      g.strokeStyle = '#000'; g.lineWidth = bw; g.beginPath();
+      if (S.border === 'rounded' && g.roundRect) g.roundRect(i, i, W - 2 * i, H - 2 * i, 3 * MM); else g.rect(i, i, W - 2 * i, H - 2 * i);
+      g.stroke();
+    }
+    drawIndex(g, card, L);
+    if (S.mirror) { g.save(); g.translate(W, H); g.rotate(Math.PI); drawIndex(g, card, L); g.restore(); }
+    for (const p of L.pips) drawPip(g, L.kind, p.x, p.y, p.size, p.rot, S.red);
+    g.restore();
+    return L;
+  }
+
+  // ---------- onto the paper ----------
+
+  // a card as the printer gets it: 576 dots across, the card centred, rows stretched by the vertical calibration
+  function paperOf(card) {
+    const d = dims(), cal = clamp(S.vcal, 90, 110, 101.9) / 100;
+    const across = d.rot ? d.Hd : d.Wd, along = d.rot ? d.Wd : d.Hd, rows = Math.round(along * cal), offX = Math.round((DOTS - across) / 2);
+    const pc = mk(DOTS, rows), g = pc.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, rows);
+    g.save(); g.translate(offX, 0); g.scale(1, rows / along);
+    if (d.rot) { if (S.turn === 'ccw') { g.translate(0, d.Wd); g.rotate(-Math.PI / 2); } else { g.translate(d.Hd, 0); g.rotate(Math.PI / 2); } }
+    const L = drawCard(g, card, d);
+    g.restore();
+    const id = g.getImageData(0, 0, DOTS, rows), bits = new Uint8Array(DOTS * rows);
+    for (let i = 0; i < bits.length; i++) { const b = id.data[i * 4] < 140 ? 1 : 0; bits[i] = b; const v = b ? 0 : 255; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+    g.putImageData(id, 0, 0);
+    return { pc, bits, rows, offX, d, L };
+  }
+
+  // the paper image turned back so the card is the right way up
+  function toView(p) {
+    const { d, rows, offX } = p;
+    let vc;
+    if (!d.rot) { vc = mk(d.Wd, rows); const g = vc.getContext('2d'); g.drawImage(p.pc, offX, 0, d.Wd, rows, 0, 0, d.Wd, rows); }
+    else {
+      vc = mk(rows, d.Hd); const g = vc.getContext('2d'); g.imageSmoothingEnabled = false;
+      if (S.turn === 'ccw') { g.translate(rows, -offX); g.rotate(Math.PI / 2); } else { g.translate(0, offX + d.Hd); g.rotate(-Math.PI / 2); }
+      g.drawImage(p.pc, 0, 0);
+    }
+    return vc;
+  }
+
+  // ---------- form <-> state ----------
+  function collect() {
+    for (const k of Object.keys(DEFAULTS)) {
+      const el = $(k); if (!el) continue;
+      const def = DEFAULTS[k];
+      S[k] = typeof def === 'boolean' ? el.checked : typeof def === 'number' ? Number(el.value) : el.value;
+    }
+    S.acrossMm = clamp(S.acrossMm, 20, MAX_SHORT, 72); S.shortMm = clamp(S.shortMm, 20, MAX_SHORT, 72); S.longMm = clamp(S.longMm, 40, 240, 100.8);
+    S.seed = Math.max(0, Math.floor(clamp(S.seed, 0, 4294967295, 1)));
+    S.jokers = Math.round(clamp(S.jokers, 0, 2, 0));
+    S.idxMm = clamp(S.idxMm, 4, 18, 9); S.pipMm = clamp(S.pipMm, 5, 30, 13); S.edgeMm = clamp(S.edgeMm, 0, 15, 4); S.gapMm = clamp(S.gapMm, 0, 8, 1.5);
+  }
+  function apply() {
+    for (const k of Object.keys(DEFAULTS)) { const el = $(k); if (!el) continue; if (typeof DEFAULTS[k] === 'boolean') el.checked = !!S[k]; else el.value = S[k]; }
+    document.querySelectorAll('#orientSeg button').forEach((b) => b.classList.toggle('on', b.dataset.orient === st.orient));
+  }
+  function showVals() {
+    const set = (id, t) => { if ($(id + 'V')) $(id + 'V').textContent = t; };
+    set('idxMm', S.idxMm + ' mm'); set('jitter', S.jitter + '%'); set('pipMm', S.pipMm + ' mm'); set('varPct', S.varPct + '%');
+    set('even', S.even + '%'); set('gapMm', S.gapMm + ' mm'); set('edgeMm', S.edgeMm + ' mm'); set('aceX', '×' + S.aceX);
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ S, st })); } catch { /* ignore */ } }
+  function load() {
+    try {
+      const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!j) return;
+      S = { ...DEFAULTS, ...j.S }; Object.assign(st, j.st || {});
+    } catch { /* ignore */ }
+  }
+
+  // ---------- chips ----------
+  function buildChips() {
+    const sc = $('suitChips'), rc = $('rankChips');
+    sc.innerHTML = ''; rc.innerHTML = '';
+    for (const s of SUITS) { const b = document.createElement('button'); b.textContent = s.ch; b.title = s.name; b.dataset.id = s.id; b.onclick = () => { toggle(st.suits, s.id); chipState(); changed(); }; sc.appendChild(b); }
+    for (const r of RANKS) { const b = document.createElement('button'); b.textContent = r; b.dataset.id = r; b.onclick = () => { toggle(st.ranks, r); chipState(); changed(); }; rc.appendChild(b); }
+    chipState();
+  }
+  const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
+  function chipState() {
+    $('suitChips').querySelectorAll('button').forEach((b) => b.classList.toggle('on', st.suits.includes(b.dataset.id)));
+    $('rankChips').querySelectorAll('button').forEach((b) => b.classList.toggle('on', st.ranks.includes(b.dataset.id)));
+  }
+
+  // ---------- render ----------
+  async function render() {
+    const my = ++token;
+    collect(); showVals(); save();
+    try { if (document.fonts) await document.fonts.load(fontSpec(40), 'AKQJ10♠'); } catch { /* ignore */ }
+    if (my !== token) return;
+
+    const all = deckCards(true), d = dims();
+    let card = all.find((c) => c.key === st.sel);
+    if (!card) { card = all[0]; st.sel = card.key; }
+
+    const p = paperOf(card);
+    viewCanvas = toView(p);
+    const cv = $('cv'); cv.width = viewCanvas.width; cv.height = viewCanvas.height;
+    const g = cv.getContext('2d'); g.drawImage(viewCanvas, 0, 0);
+    if (S.grid) {
+      g.save(); g.strokeStyle = 'rgba(255,110,165,.85)'; g.lineWidth = 2; g.setLineDash([10, 8]);
+      const gw = viewCanvas.width, gh = viewCanvas.height;
+      for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(gw * i / 4, 0); g.lineTo(gw * i / 4, gh); g.moveTo(0, gh * i / 4); g.lineTo(gw, gh * i / 4); g.stroke(); }
+      g.fillStyle = 'rgba(255,110,165,.18)'; g.fillRect(0, 0, gw / 4, gh / 4);
+      g.restore();
+    }
+    cv.style.width = cv.width * parseFloat(S.zoom) + 'px';
+
+    const mmAlong = (p.rows / (MM * (clamp(S.vcal, 90, 110, 101.9) / 100))).toFixed(1);
+    $('info').innerHTML = `<b>${card.title}</b> · ${+(d.Wd / MM).toFixed(1)} × ${+(d.Hd / MM).toFixed(1)} mm · ${p.L.pips.length} icon${p.L.pips.length === 1 ? '' : 's'}`
+      + (p.L.shrunk < 0.999 ? ` · shrunk to ${Math.round(p.L.shrunk * 100)}% to fit` : '')
+      + (!p.L.idx.fits ? ' <span class="warn">· name is bigger than its corner cell</span>' : '');
+    $('sizeHint').textContent = S.side
+      ? `On its side: the card's long edge (${+d.lg.toFixed(1)} mm) lies across the ${MAX_SHORT} mm paper and its short edge (${+d.sh.toFixed(1)} mm) runs along the roll, in the proportion of the size above (${mmAlong} mm of paper with calibration). ` + (d.rot ? 'The card is turned a quarter turn on the strip.' : 'The card reads upright on the strip.')
+      : `Paper prints ${MAX_SHORT} mm across, so the short side is at most ${MAX_SHORT} mm; the long side runs along the roll (${mmAlong} mm of paper with calibration). ` + (d.rot ? 'This prints turned a quarter turn.' : 'This prints upright.');
+    $('acrossMm').disabled = !S.side;
+    $('turn').disabled = !d.rot;
+
+    drawDeck(all, d);
+    updateButtons();
+  }
+
+  function drawDeck(all, d) {
+    const box = $('deck'), incl = new Set(deckCards(false).map((c) => c.key));
+    const k = 150 / Math.max(d.Wd, d.Hd), tw = Math.round(d.Wd * k), th = Math.round(d.Hd * k);
+    // reuse nodes when the card count is unchanged
+    if (box.children.length !== all.length) {
+      box.innerHTML = '';
+      all.forEach((c) => {
+        const t = document.createElement('div'); t.className = 't'; t.dataset.key = c.key;
+        t.appendChild(document.createElement('canvas')); t.appendChild(document.createElement('div'));
+        t.onclick = () => { st.sel = c.key; changed(); }; box.appendChild(t);
+      });
+    }
+    all.forEach((c, i) => {
+      const t = box.children[i], cvs = t.firstChild;
+      cvs.width = tw * 2; cvs.height = th * 2; cvs.style.aspectRatio = `${tw} / ${th}`;
+      const g = cvs.getContext('2d'); g.save(); g.scale(k * 2, k * 2); drawCard(g, c, d); g.restore();
+      t.lastChild.textContent = c.joker ? c.title : c.label + SUITS.find((s) => s.id === c.suit.id).ch;
+      t.classList.toggle('sel', c.key === st.sel); t.classList.toggle('off', !incl.has(c.key));
+    });
+  }
+
+  // ---------- printing ----------
+  function geo() {
+    const cal = clamp(S.vcal, 90, 110, 101.9) / 100, DPMV = MM * cal;
+    return { cal, topR: Math.round(clamp(S.marginTop, 1, 20, 4) * DPMV), botR: Math.round(clamp(S.marginBottom, 1, 20, 4) * DPMV),
+      headRows: Math.round(clamp(S.headMm, 0, 30, 10.4) * DPMV), feed: clamp(S.feedMm, 0, 30, 2.8), DPMV };
+  }
+  function planStrips(cards, cardRows) {
+    const g = geo(), per = Math.max(1, Math.floor((MAX_ROWS - 16 + g.botR) / (g.topR + cardRows + g.botR)));
+    const nStrips = Math.ceil(cards.length / per), each = Math.ceil(cards.length / nStrips), strips = [];
+    for (let i = 0; i < cards.length; i += each) strips.push(cards.slice(i, i + each));
+    const rowsOf = (n) => n * (g.topR + cardRows) + (n - 1) * g.botR;
+    return { strips, rowsOf, g };
+  }
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  // blank margins around the cards, a cut at the very start (trims the blank leading strip) and one inside each gap between cards;
+  // every cut is sent headRows later, once that spot has travelled from the print head to the cutter
+  function buildStrip(cards) {
+    const g = geo(), ps = cards.map(paperOf), h = ps[0].rows;
+    if (g.topR + h < g.headRows + 16) throw new Error('Cards are too short to stitch (they must be longer than the head-to-cutter distance).');
+    const total = ps.length * (g.topR + h) + (ps.length - 1) * g.botR;
+    if (total > MAX_ROWS) throw new Error(`Too long for one strip (${total} rows).`);
+    const bits = new Uint8Array(total * DOTS), cuts = [g.headRows];
+    let y = 0;
+    ps.forEach((p, k) => {
+      y += g.topR; bits.set(p.bits, y * DOTS); y += h;
+      if (k < ps.length - 1) { cuts.push(y + g.botR + g.headRows); y += g.botR; }
+    });
+    return { bits, total, cuts, feed: g.feed };
+  }
+  async function postStrip(s) {
+    const res = await fetch('/api/print', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: DOTS, height: s.total, data: packBits(s.bits, DOTS, s.total), cutMarginMm: s.feed, cuts: s.cuts }),
+    });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }
+  }
+
+  function setStatus(t, kind) { $('status').textContent = t || ''; if (kind) $('status').dataset.kind = kind; else delete $('status').dataset.kind; }
+  function updateButtons() {
+    const list = deckCards(false), d = dims();
+    if (!list.length) { $('printDeck').textContent = 'Print deck'; $('printDeck').disabled = true; }
+    else {
+      const rows = Math.round((d.rot ? d.Wd : d.Hd) * clamp(S.vcal, 90, 110, 101.9) / 100), pl = planStrips(list, rows);
+      const mm = pl.strips.reduce((a, s) => a + pl.rowsOf(s.length), 0) / pl.g.DPMV;
+      $('printDeck').textContent = `Print deck (${list.length} card${list.length === 1 ? '' : 's'} · ${pl.strips.length} strip${pl.strips.length === 1 ? '' : 's'} · ${(mm / 1000).toFixed(1)} m)`;
+      $('printDeck').disabled = busy;
+    }
+    $('printOne').disabled = busy;
+  }
+  function setBusy(b, stoppable) { busy = b; $('stop').hidden = !(b && stoppable); updateButtons(); }
+
+  $('printOne').onclick = async () => {
+    const card = deckCards(true).find((c) => c.key === st.sel); if (!card) return;
+    setBusy(true); setStatus('Sending…');
+    try { await postStrip(buildStrip([card])); setStatus(`Sent ${card.title}.`, 'ok'); }
+    catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    setBusy(false); checkPrinter();
+  };
+  $('printDeck').onclick = async () => {
+    const list = deckCards(false); if (!list.length) return;
+    const d = dims(), rows = Math.round((d.rot ? d.Wd : d.Hd) * clamp(S.vcal, 90, 110, 101.9) / 100), pl = planStrips(list, rows);
+    const mm = Math.round(pl.strips.reduce((a, s) => a + pl.rowsOf(s.length), 0) / pl.g.DPMV);
+    if (!confirm(`Print ${list.length} card${list.length === 1 ? '' : 's'} as ${pl.strips.length} strip${pl.strips.length === 1 ? '' : 's'} (about ${(mm / 1000).toFixed(2)} m of paper)? The cutter fires between cards.`)) return;
+    stopFlag = false; setBusy(true, true);
+    let done = 0;
+    try {
+      for (const strip of pl.strips) {
+        if (stopFlag) break;
+        setStatus(`Building strip ${done ? done + 1 : 1} of ${pl.strips.length}…`);
+        await new Promise((r) => setTimeout(r, 0));
+        const s = buildStrip(strip);
+        setStatus(`Sending strip ${done + 1} of ${pl.strips.length} (${strip.length} cards)…`);
+        await postStrip(s); done++;
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      setStatus(stopFlag ? `Stopped after ${done} of ${pl.strips.length} strips.` : `Sent ${list.length} cards in ${pl.strips.length} strips.`, stopFlag ? 'error' : 'ok');
+    } catch (e) { setStatus(`Print failed on strip ${done + 1}: ${e.message}`, 'error'); }
+    setBusy(false); checkPrinter();
+  };
+  $('stop').onclick = () => { stopFlag = true; setStatus('Stopping after this strip…'); };
+
+  async function checkPrinter() {
+    const chip = $('printer');
+    try {
+      const s = await (await fetch('/api/printer')).json(), ok = s.found && s.writable;
+      chip.textContent = ok ? 'Printer ready' : s.message; chip.dataset.kind = ok ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Print server not running (open via http://localhost:8765/playing-cards/)'; chip.dataset.kind = 'warn'; }
+  }
+
+  // ---------- wiring ----------
+  function changed() { clearTimeout(timer); timer = setTimeout(render, 60); }
+  document.addEventListener('input', (e) => {
+    if (!e.target.closest('.wrap')) return;
+    if (e.target.id === 'shortMm' || e.target.id === 'longMm') $('preset').value = 'custom';
+    changed();
+  });
+  document.addEventListener('change', (e) => {
+    if (!e.target.closest('.wrap')) return;
+    if (e.target.id === 'preset' && PRESETS[e.target.value]) { [$('shortMm').value, $('longMm').value] = PRESETS[e.target.value]; }
+    changed();
+  });
+  document.querySelectorAll('#orientSeg button').forEach((b) => b.onclick = () => { st.orient = b.dataset.orient; apply(); changed(); });
+  $('newDeck').onclick = () => { $('seed').value = Math.floor(Math.random() * 1e9); st.salts = {}; changed(); };
+  $('rerollCard').onclick = () => { st.salts[st.sel] = (st.salts[st.sel] || 0) + 1; changed(); };
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); $('rerollCard').click(); }
+  });
+  $('png').onclick = () => {
+    if (!viewCanvas) return;
+    const a = document.createElement('a'); a.href = viewCanvas.toDataURL('image/png'); a.download = `card-${st.sel}-${S.seed}.png`; a.click();
+  };
+
+  load(); apply(); buildChips(); showVals(); render(); checkPrinter();
+  setInterval(checkPrinter, 10000);
+  if (document.fonts) document.fonts.ready.then(() => { cache.clear(); render(); });
+})();
+</script>
+</body>
+</html>

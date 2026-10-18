@@ -1,0 +1,5 @@
+__pycache__/
+print-output/
+scans/
+*.escpos
+*.pbm

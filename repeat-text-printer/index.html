@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repeat printer (printer font)</title>
+  <style>
+    :root { --paper: #fbf6f1; --ink: #1b1b1b; --muted: #7a726b; --red: #e10a1e; --card: #fff; --line: #eadfd6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+    header a { color: var(--muted); text-decoration: none; }
+    h1 { font: normal 20px Georgia, serif; margin: 0; flex: 1; }
+    .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #eee; }
+    .chip[data-kind=ok] { background: #dff3df; } .chip[data-kind=warn] { background: #fde2d3; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+    @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin: 0 0 12px; padding: 10px 14px 12px; }
+    legend { font-weight: 600; padding: 0 6px; }
+    label { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+    label.wide { grid-template-columns: 110px 1fr; }
+    label.chk { grid-template-columns: auto 1fr; }
+    input[type=text], select, textarea { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    textarea { resize: vertical; min-height: 54px; font-family: "DejaVu Sans Mono", monospace; }
+    input[type=range] { width: 100%; }
+    .val { min-width: 48px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    button { font: inherit; padding: 5px 12px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; padding: 9px 16px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .seg button { flex: 1; }
+    .glyphs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .glyphs button { min-width: 32px; height: 32px; padding: 0 6px; font: 15px "DejaVu Sans Mono", monospace; }
+    .preview { position: sticky; top: 10px; }
+    .stage { background: #cfc8c0; border-radius: 10px; padding: 14px; overflow: auto; max-height: calc(100vh - 150px); text-align: center; }
+    canvas { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+    .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .info { color: var(--muted); flex: 1; }
+    #status[data-kind=ok] { color: #1b7a1b; } #status[data-kind=error] { color: var(--red); }
+    .hide { display: none !important; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+<header>
+  <a href="../">&larr; All</a>
+  <h1>Repeat printer &middot; printer's own font</h1>
+  <span id="printer" class="chip">Checking printer&hellip;</span>
+</header>
+
+<div class="wrap">
+  <div>
+    <fieldset>
+      <legend>What to repeat</legend>
+      <div class="row" id="items"></div>
+      <div class="row" style="margin:6px 0 10px">
+        <button id="addItem">+ Add item</button><button id="delItem">Remove</button><button id="itemLeft" title="Move earlier">&#9664;</button><button id="itemRight" title="Move later">&#9654;</button>
+      </div>
+      <p class="hint" id="seqHint"></p>
+      <label class="wide">Text<textarea id="text" spellcheck="false"></textarea></label>
+      <div class="glyphs" id="glyphs"></div>
+      <p class="hint">The printer's built-in character set has no pictures, but it does have blocks, box lines and a few symbols. Click one to insert it. Press Enter for more lines in the same item.</p>
+      <label class="wide">Font<select id="font"><option value="A">Font A (12&times;24 dots, 48 characters a line)</option><option value="B">Font B (9&times;17 dots, 64 characters a line)</option></select></label>
+      <label>Size<input type="range" id="size" min="1" max="8" step="1" value="1"><span class="val" id="size-v"></span></label>
+      <label class="chk"><input type="checkbox" id="bold"> <span>Bold</span></label>
+      <label class="wide">Align<select id="align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Length</legend>
+      <div class="row seg" id="lenSeg"><button data-mode="mm">Set length</button><button data-mode="count">Number of repeats</button></div>
+      <div id="l-mm">
+        <label>Length<input type="range" id="lenMm" min="20" max="1000" step="5" value="160"><span class="val" id="lenMm-v"></span></label>
+        <div class="row" id="presets"></div>
+      </div>
+      <div id="l-count" class="hide">
+        <label>Repeats<input type="range" id="count" min="1" max="100" value="10"><span class="val" id="count-v"></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Layout</legend>
+      <label class="wide">Each repeat<select id="mode"><option value="single">Once per line</option><option value="fill">Fill the line (repeat across)</option></select></label>
+      <div id="fillOpts">
+        <label class="wide">Between<input type="text" id="sep" value=" " maxlength="8" spellcheck="false"></label>
+        <label class="chk"><input type="checkbox" id="whole" checked> <span>Whole repeats only, centred</span></label>
+      </div>
+      <label>Blank lines<input type="range" id="gap" min="0" max="6" step="1" value="0"><span class="val" id="gap-v"></span></label>
+      <p class="hint">Blank lines go between repeats. Rows are as tall as the printer's line pitch (30 dots for Font A, 22 for Font B, times the size).</p>
+    </fieldset>
+  </div>
+
+  <div class="preview">
+    <div class="bar">
+      <button class="primary" id="print">Print</button>
+      <span class="info" id="info"></span>
+      <span id="status"></span>
+    </div>
+    <div class="stage"><canvas id="cv" width="576" height="640"></canvas></div>
+    <p class="hint">Layout preview at the printer's real size (576 dots across). The printer draws the letters in its own font, so their shapes will differ from this preview.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const DOTS = 576, PAD = 16, KEY = 'repeat-text-printer-v1', MM = 8;
+  const FONT = { A: { w: 12, pitch: 30 }, B: { w: 9, pitch: 22 } };
+  // Characters the printer (PC437) can print above plain ASCII, as the server encodes them.
+  const SYMBOLS = '█▓▒░■▄▀▌▐═║╬╔╗╚╝─│┼┌┐└┘├┤┬┴°·∙√∞≈±«»½¼¡¿£¥¢'.split('');
+  const ASCII_BITS = ['*', '+', '~', '^', '#', '@', '&', '%', '$', '<3', ':)', '(*)', '~*~', '-=-', '<>', '/\\/\\', 'o', 'x', '.:.', '><>'];
+  const $ = (id) => document.getElementById(id);
+  const ITEM_FIELDS = ['text', 'font', 'size', 'align'], GLOBAL = ['mode', 'sep', 'gap', 'lenMm', 'count'];
+  const UNITS = { lenMm: ' mm', size: '×', gap: '', count: '' };
+  const newItem = (o) => ({ text: 'HELLO', font: 'A', size: 1, bold: false, align: 'center', ...o });
+  let items = [newItem()], sel = 0, lenMode = 'mm', lines = [], timer = 0;
+
+  const printable = (s) => [...s].map((ch) => {
+    if (ch === '\n') return ch;
+    const c = ch.codePointAt(0);
+    if (c >= 32 && c < 127) return ch;
+    if (SYMBOLS.includes(ch)) return ch;
+    const base = ch.normalize('NFKD').replace(/[^\x20-\x7e]/g, '');
+    return base || '?';
+  }).join('');
+
+  // ---- UI -------------------------------------------------------------------------------------
+  [...SYMBOLS, ...ASCII_BITS].forEach((g) => {
+    const b = document.createElement('button'); b.textContent = g;
+    b.addEventListener('click', () => { const t = $('text'), a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a; t.setRangeText(g, a, z, 'end'); t.focus(); onEdit({ target: t }); });
+    $('glyphs').append(b);
+  });
+  [40, 80, 160, 240, 500].forEach((mm) => { const b = document.createElement('button'); b.textContent = mm + ' mm'; b.addEventListener('click', () => { $('lenMm').value = mm; changed(); }); $('presets').append(b); });
+  const showVals = () => ['lenMm', 'count', 'gap', 'size'].forEach((id) => { $(id + '-v').textContent = $(id).value + UNITS[id]; });
+
+  const label = (it) => (it.text.split('\n')[0] || '(blank)').slice(0, 10);
+  function renderBar() {
+    const bar = $('items'); bar.textContent = '';
+    items.forEach((it, i) => { const b = document.createElement('button'); b.textContent = `${i + 1}  ${label(it)}`; b.className = i === sel ? 'on' : ''; b.addEventListener('click', () => { readItem(); sel = i; writeItem(); renderBar(); }); bar.append(b); });
+    $('delItem').disabled = items.length < 2; $('itemLeft').disabled = sel === 0; $('itemRight').disabled = sel === items.length - 1;
+    $('seqHint').textContent = items.length > 1 ? `Printed in this order, over and over: ${items.map((_, i) => i + 1).join(', ')}, then back to 1.` : 'Add another item to alternate between several.';
+  }
+  function readItem() { const it = items[sel]; it.text = $('text').value; it.font = $('font').value; it.size = +$('size').value; it.align = $('align').value; it.bold = $('bold').checked; }
+  function writeItem() { const it = items[sel]; $('text').value = it.text; $('font').value = it.font; $('size').value = it.size; $('align').value = it.align; $('bold').checked = it.bold; showVals(); }
+  $('addItem').addEventListener('click', () => { readItem(); items.push(newItem({ text: 'WORD', font: items[sel].font, size: items[sel].size })); sel = items.length - 1; writeItem(); renderBar(); changed(); });
+  $('delItem').addEventListener('click', () => { if (items.length < 2) return; items.splice(sel, 1); sel = Math.min(sel, items.length - 1); writeItem(); renderBar(); changed(); });
+  const move = (d) => { const j = sel + d; if (j < 0 || j >= items.length) return; readItem(); [items[sel], items[j]] = [items[j], items[sel]]; sel = j; renderBar(); changed(); };
+  $('itemLeft').addEventListener('click', () => move(-1)); $('itemRight').addEventListener('click', () => move(1));
+  function setLenMode(m) {
+    lenMode = m;
+    document.querySelectorAll('#lenSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    $('l-mm').classList.toggle('hide', m !== 'mm'); $('l-count').classList.toggle('hide', m !== 'count');
+  }
+  document.querySelectorAll('#lenSeg button').forEach((b) => b.addEventListener('click', () => { setLenMode(b.dataset.mode); changed(); }));
+
+  // ---- settings -------------------------------------------------------------------------------
+  function save() { try { readItem(); const o = { items, sel, lenMode, whole: $('whole').checked }; GLOBAL.forEach((k) => { o[k] = $(k).value; }); localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* ignore */ } }
+  function load() {
+    let o = null; try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* ignore */ }
+    if (!o || !Array.isArray(o.items) || !o.items.length) return;
+    items = o.items.map((i) => newItem(i)); sel = Math.min(o.sel || 0, items.length - 1);
+    GLOBAL.forEach((k) => { if (o[k] !== undefined) $(k).value = o[k]; });
+    if (o.whole !== undefined) $('whole').checked = o.whole;
+    setLenMode(o.lenMode || 'mm');
+  }
+
+  // ---- building the lines ---------------------------------------------------------------------
+  const colsOf = (it) => Math.floor(DOTS / (FONT[it.font].w * it.size));
+  const pitchOf = (it) => FONT[it.font].pitch * it.size;
+  function wrap(s, cols) { // break at spaces, or hard at the column limit
+    const out = [];
+    s.split('\n').forEach((para) => {
+      let cur = '';
+      para.split(' ').forEach((word) => {
+        while (word.length > cols) { if (cur) { out.push(cur); cur = ''; } out.push(word.slice(0, cols)); word = word.slice(cols); }
+        if (!cur) cur = word; else if ((cur + ' ' + word).length <= cols) cur += ' ' + word; else { out.push(cur); cur = word; }
+      });
+      out.push(cur);
+    });
+    return out;
+  }
+  function blockOf(it, mode, sep, whole) {
+    const cols = colsOf(it), text = printable(it.text);
+    const mk = (t, align) => ({ text: t, font: it.font, size: it.size, bold: it.bold, align });
+    return text.split('\n').flatMap((ln) => {
+      if (mode === 'single') return wrap(ln, cols).map((t) => mk(t, it.align));
+      if (!ln) return [mk('', 'left')];
+      const unit = ln, s = sep;
+      if (whole) {
+        const n = Math.max(1, Math.floor((cols + s.length) / (unit.length + s.length)));
+        return [mk(Array(n).fill(unit).join(s).slice(0, cols), 'center')];
+      }
+      let t = ''; while (t.length < cols) t += unit + s;
+      return [mk(t.slice(0, cols), 'left')];
+    });
+  }
+  function build() {
+    const mode = $('mode').value, sep = printable($('sep').value), whole = $('whole').checked, gap = +$('gap').value;
+    const target = lenMode === 'count' ? Infinity : Math.round(+$('lenMm').value * MM), maxBlocks = lenMode === 'count' ? +$('count').value : 5000;
+    const out = []; let used = PAD * 2, k = 0, blocks = 0;
+    const gapLine = (it) => ({ text: '', font: it.font, size: it.size, bold: false, align: 'left' });
+    while (blocks < maxBlocks) {
+      const it = items[k % items.length], block = blockOf(it, mode, sep, whole), h = block.reduce((s, l) => s + FONT[l.font].pitch * l.size, 0);
+      const gapH = blocks && gap ? gap * FONT[it.font].pitch * it.size : 0;
+      if (blocks && used + gapH + h > target) break;
+      if (!blocks && used + h > target && lenMode !== 'count') { out.push(...block); used += h; blocks++; k++; break; } // first block always prints
+      if (gapH) for (let g = 0; g < gap; g++) out.push(gapLine(it));
+      out.push(...block); used += gapH + h; blocks++; k++;
+    }
+    // fill the leftover with blank lines of the finest pitch (Font B size 1 = 22 dots)
+    if (lenMode !== 'count') while (used + 22 <= target) { out.push({ text: '', font: 'B', size: 1, bold: false, align: 'left' }); used += 22; }
+    return { out, used, blocks };
+  }
+
+  // ---- preview --------------------------------------------------------------------------------
+  function render() {
+    save(); showVals();
+    $('fillOpts').classList.toggle('hide', $('mode').value !== 'fill');
+    const { out, used, blocks } = build(); lines = out;
+    const cv = $('cv'); cv.width = DOTS; cv.height = used;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, used); g.fillStyle = '#000'; g.textBaseline = 'alphabetic';
+    let y = PAD;
+    out.forEach((l) => {
+      const f = FONT[l.font], cw = f.w * l.size, pitch = f.pitch * l.size, ch = (l.font === 'A' ? 24 : 17) * l.size, cols = Math.floor(DOTS / cw);
+      const start = l.align === 'center' ? Math.floor((cols - l.text.length) / 2) : l.align === 'right' ? cols - l.text.length : 0;
+      g.font = `${l.bold ? 'bold ' : ''}${Math.round(ch * 0.92)}px "DejaVu Sans Mono", "Courier New", monospace`; g.textAlign = 'center';
+      [...l.text].forEach((c, i) => { if (c !== ' ') g.fillText(c, (start + i + 0.5) * cw, y + ch * 0.8, cw * 1.05); });
+      y += pitch;
+    });
+    $('info').textContent = `${(used / MM).toFixed(0)} mm long · ${blocks} repeat${blocks === 1 ? '' : 's'} · ${out.length} line${out.length === 1 ? '' : 's'}`;
+    $('print').disabled = !out.length || used > 2400 * 6; $('status').textContent = '';
+  }
+
+  // ---- printer --------------------------------------------------------------------------------
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try { const st = await (await fetch('/api/printer')).json(); chip.textContent = st.found && st.writable ? 'Printer ready' : st.message; chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn'; }
+    catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  const setStatus = (m, k) => { $('status').textContent = m; $('status').dataset.kind = k || ''; };
+  $('print').addEventListener('click', async () => {
+    if (!lines.length) return;
+    const mm = $('cv').height / MM;
+    if (mm > 600 && !confirm(`This print is ${(mm / 10).toFixed(0)} cm long. Print it?`)) return;
+    $('print').disabled = true; setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ font: 'A', size: 1, pages: [{ lines, footer: null, rows: null }] }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setStatus('Printed.', 'ok'); else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    $('print').disabled = false; refreshPrinter();
+  });
+
+  // ---- wiring ---------------------------------------------------------------------------------
+  function changed() { clearTimeout(timer); timer = setTimeout(render, 60); }
+  function onEdit(e) { if (!e.target.closest('.wrap')) return; if (ITEM_FIELDS.includes(e.target.id) || e.target.id === 'bold') { readItem(); renderBar(); } changed(); }
+  document.addEventListener('input', onEdit); document.addEventListener('change', onEdit);
+
+  setLenMode('mm'); load(); writeItem(); renderBar(); render(); refreshPrinter();
+})();
+</script>
+</body>
+</html>

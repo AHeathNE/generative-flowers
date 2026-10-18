@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.small { padding: 4px 10px; font-size: 13px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1150px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .right { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+    @media (max-width: 1100px) { .right { grid-template-columns: 1fr; } .pv { position: static; order: -1; } }
+    .pv { position: sticky; top: 70px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .pv .row { margin-top: 0; justify-content: space-between; }
+    .pvwrap { margin-top: 8px; max-height: 62vh; overflow: auto; background: #d9d3cc; padding: 8px; border-radius: 6px; }
+    .pvwrap canvas { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.2); }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    input[type=number] { width: 80px; }
+    input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); width: 100%; }
+    .grid2 { display: grid; gap: 8px; }
+    .grid2 label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+    .stats { color: var(--muted); font-size: 13px; }
+    .stats b { color: var(--ink); }
+    #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); background: var(--card); }
+    #drop.over { border-color: #888; }
+    #books { max-height: 360px; overflow: auto; margin-top: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+    #books label { display: flex; gap: 8px; align-items: center; padding: 2px 0; font-size: 14px; }
+    #books .m { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+    .part { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+    .part h2 { font-size: 15px; margin: 0 0 2px; }
+    .part .names { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .part .row { margin-top: 0; }
+    .part.shown { border-color: #999; box-shadow: 0 0 0 2px #e4ddd5; }
+    .part .done { color: var(--ok); font-size: 13px; }
+    .part pre { margin: 10px 0 0; max-height: 170px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 12px/1.35 ui-monospace, monospace; }
+    #error { color: var(--warn); }
+    .empty { color: var(--muted); padding: 40px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Book Printer</h1>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <div id="drop">
+        <input type="file" id="file" accept=".txt,text/plain">
+        <div class="stats" style="margin-top:6px">or drop a .txt file here</div>
+        <div class="stats" id="fileinfo"></div>
+      </div>
+
+      <fieldset>
+        <legend>Text</legend>
+        <div class="row">
+          <label>Size
+            <select id="size">
+              <option value="B1" selected>Small (Font B)</option>
+              <option value="A1">Normal</option>
+              <option value="A2">2&times; Large</option>
+            </select>
+          </label>
+          <span class="stats" id="cols"></span>
+        </div>
+        <div id="darkness"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Split</legend>
+        <div class="row">
+          <label><input type="radio" name="mode" value="roll" checked> Roll-sized parts</label>
+          <label><input type="radio" name="mode" value="book"> One print per book</label>
+        </div>
+        <div class="row" id="rollRow">
+          <label>Paper per part <input type="number" id="meters" min="5" max="300" value="60"> m</label>
+        </div>
+        <div class="stats" id="rollNote" style="margin-top:4px">Whole books only, split into the fewest parts and evened out. Leave a little slack under your roll's length.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Heading</legend>
+        <div class="grid2">
+          <label>Title <input type="text" id="hTitle" placeholder="e.g. Old Testament"></label>
+          <label>Subtitle <input type="text" id="hSub" placeholder="e.g. Douay-Rheims, translated by Richard Challoner"></label>
+        </div>
+        <div class="row">
+          <label>When split into parts
+            <select id="hLabel">
+              <option value="pt" selected>Old Testament Pt 1</option>
+              <option value="part">Old Testament Part 1</option>
+              <option value="partof">Old Testament Part 1 of 3</option>
+              <option value="none">No part number</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="hBooks"> List the books in each part <span class="stats">(Genesis to Judges)</span></label>
+          <label><input type="checkbox" id="hCenter" checked> Centre it</label>
+        </div>
+        <div class="stats">Printed at the top of every part. Leave the boxes empty for no heading: each part then starts with its first book. The part number only appears when the text is split into several parts.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Books</legend>
+        <div class="row">
+          <button class="small" id="all">All</button>
+          <button class="small" id="none">None</button>
+          <span class="stats" id="selstats"></span>
+        </div>
+        <div id="books"></div>
+      </fieldset>
+      <div id="error"></div>
+    </div>
+
+    <div class="right">
+      <div>
+        <div class="stats" id="summary" style="margin-bottom:12px"></div>
+        <div id="parts"><div class="empty">Choose a text file to begin.</div></div>
+      </div>
+      <div class="pv" id="pvCard" hidden>
+        <div class="row"><b>Preview</b>
+          <label>Part <select id="pvPart"></select></label></div>
+        <div class="pvwrap"><canvas id="pvCanvas"></canvas></div>
+        <div class="stats" id="pvInfo" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/darkness.js"></script>
+  <script src="../text-printer/layout.js"></script>
+  <script src="books.js"></script>
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const MAX_JOB_BYTES = 1_900_000;
+  let parsed = null;            // { title, books }
+  let lineCounts = [];          // wrapped lines per book at current size
+  let selected = [];            // booleans
+  let parts = [];               // built part descriptors
+  let printed = new Set();
+
+  const mode = () => document.querySelector('input[name=mode]:checked').value;
+  const fontSize = () => ({ font: $('size').value[0], size: +$('size').value.slice(1) });
+  const pitchOf = () => { const { font, size } = fontSize(); return FONTS[font].pitch * size; };
+  const metersOf = (lines) => metersFor(lines, pitchOf());
+
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  async function loadFile(file) {
+    const text = await file.text();
+    parsed = parseBooks(text);
+    selected = parsed.books.map(() => true);
+    printed = new Set();
+    $('fileinfo').textContent = `${file.name} — ${parsed.books.length} book${parsed.books.length === 1 ? '' : 's'}, ${(file.size / 1e6).toFixed(2)} MB`;
+    measure();
+  }
+
+  function measure() {
+    if (!parsed) return;
+    const { font, size } = fontSize();
+    lineCounts = measureBooks(parsed.books, font, size);
+    $('cols').textContent = `${Math.floor(DOTS / (FONTS[font].w * size))} characters per line`;
+    renderBooks();
+    build();
+  }
+
+  function renderBooks() {
+    const host = $('books');
+    host.replaceChildren();
+    parsed.books.forEach((b, i) => {
+      const l = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = selected[i];
+      cb.addEventListener('change', () => { selected[i] = cb.checked; build(); });
+      const name = document.createElement('span'); name.textContent = b.name;
+      const m = document.createElement('span'); m.className = 'm'; m.textContent = metersOf(lineCounts[i]).toFixed(1) + ' m';
+      l.append(cb, name, m);
+      host.appendChild(l);
+    });
+  }
+
+  // book text is plain lines, so the whole length prints at the text speed of the chosen darkness
+  const partSeconds = (p) => estimateSeconds({ textMm: p.meters * 1000, cuts: 1 }, darkness.get().speed);
+
+  function build() {
+    if (!parsed) return;
+    const idx = parsed.books.map((_, i) => i).filter((i) => selected[i]);
+    const colsNow = Math.floor(DOTS / (FONTS[fontSize().font].w * fontSize().size));
+    const headingFor = (names, n, total) => partHeading({ title: $('hTitle').value, subtitle: $('hSub').value, label: $('hLabel').value, listBooks: $('hBooks').checked,
+                                                          center: $('hCenter').checked, cols: colsNow, names, n, total });
+    // roll grouping needs the heading's height; the longest it can be is the one with a part number in it
+    const sample = headingFor(['A', 'B'], 99, 99);
+    const titleLines = sample ? sample.split('\n').length + 2 : 0;
+    const maxM = Math.max(5, +$('meters').value || 60);
+    $('rollRow').style.opacity = $('rollNote').style.opacity = mode() === 'roll' ? 1 : .4;
+    const groups = mode() === 'roll'
+      ? groupBalanced(idx.map((i) => lineCounts[i]), pitchOf(), maxM, titleLines).map((g) => ({ ...g, books: g.books.map((k) => idx[k]) }))
+      : idx.map((i) => ({ books: [i], lines: titleLines + lineCounts[i], meters: metersOf(titleLines + lineCounts[i]) }));
+    parts = groups.map((g, n) => {
+      const books = g.books.map((i) => parsed.books[i]);
+      const title = headingFor(books.map((b) => b.name), n + 1, groups.length);
+      return { n: n + 1, of: groups.length, books, meters: g.meters, title, text: partText(books, title), over: mode() === 'roll' && g.meters > maxM };
+    });
+    const totalM = parts.reduce((s, p) => s + p.meters, 0);
+    $('selstats').textContent = `${idx.length} of ${parsed.books.length} selected`;
+    const totalSec = parts.reduce((s, p) => s + partSeconds(p), 0);
+    $('summary').innerHTML = parts.length
+      ? `<b>${parts.length}</b> part${parts.length === 1 ? '' : 's'} &middot; about <b>${totalM.toFixed(0)} m</b> of paper in total &middot; <b>${formatDuration(totalSec)}</b> to print at this darkness`
+      : '';
+    renderParts();
+    schedulePreview();
+  }
+
+  function renderParts() {
+    const host = $('parts');
+    host.replaceChildren();
+    $('error').textContent = '';
+    if (!parts.length) { host.innerHTML = '<div class="empty">No books selected.</div>'; return; }
+    parts.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = 'part';
+      const names = p.books.map((b) => b.name);
+      d.innerHTML = `<h2>Part ${p.n} of ${p.of} &middot; ${p.meters.toFixed(1)} m &middot; ${formatDuration(partSeconds(p))}</h2><div class="names"></div><div class="row"></div>`;
+      d.querySelector('.names').textContent = names.length > 4 ? `${names[0]}, ${names[1]} … ${names[names.length - 1]} (${names.length} books)` : names.join(', ');
+      if (p.over) d.querySelector('.names').textContent += ' — longer than the paper limit on its own';
+      const row = d.querySelector('.row');
+      const pr = document.createElement('button'); pr.className = 'primary'; pr.textContent = 'Print';
+      pr.addEventListener('click', () => printPart(i, pr, done));
+      const dl = document.createElement('button'); dl.textContent = 'Save .txt';
+      dl.addEventListener('click', () => download(p));
+      const pv = document.createElement('button'); pv.textContent = 'Show in preview';
+      pv.addEventListener('click', () => choosePreview(i));
+      const done = document.createElement('span'); done.className = 'done'; done.textContent = printed.has(p.n) ? '✓ printed' : '';
+      row.append(pr, pv, dl, done);
+      host.appendChild(d);
+    });
+  }
+
+  // ---- paper preview: the first 300 mm of the chosen part, drawn the way it will print ----
+  let pvIndex = 0, pvTimer = null;
+  const PV_MM = 300;
+  function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 120); }
+  function choosePreview(i) { pvIndex = i; renderPreview(); document.querySelectorAll('#parts .part').forEach((c, k) => c.classList.toggle('shown', k === i)); }
+  function renderPreview() {
+    const card = $('pvCard');
+    if (!parts.length) { card.hidden = true; return; }
+    card.hidden = false;
+    const sel = $('pvPart');
+    if (sel.options.length !== parts.length) {
+      sel.replaceChildren(...parts.map((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${p.n} of ${p.of}`; return o; }));
+    }
+    pvIndex = Math.min(pvIndex, parts.length - 1);
+    sel.value = pvIndex;
+    const p = parts[pvIndex], { font, size } = fontSize(), f = FONTS[font], pitch = f.pitch * size;
+    const lines = layout(p.text.slice(0, 20000), { font, size, mode: 'continuous' }).pages[0]?.lines || [];   // only the opening is needed
+    const rows = PV_MM * DOTS_PER_MM, shown = Math.min(lines.length, Math.floor((rows - 2 * PAD) / pitch));
+    const h = Math.min(rows, 2 * PAD + shown * pitch);
+    const c = $('pvCanvas'), dpr = 2;
+    c.width = DOTS * dpr; c.height = h * dpr;
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, h);
+    g.fillStyle = '#111'; g.textBaseline = 'alphabetic';
+    g.font = '100px ui-monospace, "DejaVu Sans Mono", monospace';
+    const adv = g.measureText('M').width / 100;
+    g.font = `${(f.w * size) / adv}px ui-monospace, "DejaVu Sans Mono", monospace`;
+    lines.slice(0, shown).forEach((ln, i) => {
+      const base = PAD + i * pitch + f.h * size * 0.78;
+      for (let k = 0; k < ln.length; k++) if (ln[k] !== ' ') g.fillText(ln[k], k * f.w * size, base);
+    });
+    const mm = Math.round(h / DOTS_PER_MM);
+    $('pvInfo').textContent = `The first ${mm} mm of part ${p.n} (about ${p.meters.toFixed(1)} m in all). Lettering is an approximation of the printer's own font; line breaks and spacing are exact.`;
+  }
+
+  function download(p) {
+    const a = document.createElement('a');
+    const base = (parsed.books.length > 1 ? 'part-' + p.n : 'text');
+    a.href = URL.createObjectURL(new Blob([p.text], { type: 'text/plain;charset=utf-8' }));
+    a.download = `${base}-of-${p.of}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function printPart(i, btn, doneEl) {
+    const p = parts[i];
+    const { font, size } = fontSize();
+    const res = layout(p.text, { font, size, mode: 'continuous' });
+    const body = JSON.stringify({ font, size, pages: res.pages, ...darkness.get() });
+    if (body.length > MAX_JOB_BYTES) { $('error').textContent = `Part ${p.n} is too big for one print job (${(body.length / 1e6).toFixed(1)} MB). Use a smaller paper length.`; return; }
+    if (!confirm(`Print part ${p.n} of ${p.of} (about ${p.meters.toFixed(0)} m of paper)? Make sure a fresh roll is loaded.`)) return;
+    btn.disabled = true; setStatus(`Sending part ${p.n}…`);
+    try {
+      const r = await fetch('/api/print-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const j = await r.json();
+      if (r.ok) { printed.add(p.n); doneEl.textContent = '✓ printed'; setStatus(`Part ${p.n} sent to the printer.`, 'ok'); }
+      else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    btn.disabled = false;
+    refreshPrinter();
+  }
+
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+
+  $('file').addEventListener('change', (e) => e.target.files[0] && loadFile(e.target.files[0]));
+  const drop = $('drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+  $('size').addEventListener('change', measure);
+  $('pvPart').addEventListener('change', () => choosePreview(+$('pvPart').value));
+  const darkness = mountDarkness($('darkness'));
+  darkness.onChange(() => { if (parsed) build(); });
+  // the heading is remembered between visits
+  const HKEY = 'book-printer-heading-v1';
+  try { const d = JSON.parse(localStorage.getItem(HKEY) || '{}'); if (d.title != null) $('hTitle').value = d.title; if (d.subtitle != null) $('hSub').value = d.subtitle;
+        if (d.label) $('hLabel').value = d.label; if (d.books != null) $('hBooks').checked = d.books; if (d.center != null) $('hCenter').checked = d.center; } catch {}
+  const saveHeading = () => { try { localStorage.setItem(HKEY, JSON.stringify({ title: $('hTitle').value, subtitle: $('hSub').value, label: $('hLabel').value, books: $('hBooks').checked, center: $('hCenter').checked })); } catch {} build(); };
+  for (const id of ['hTitle', 'hSub']) $(id).addEventListener('input', saveHeading);
+  for (const id of ['hLabel', 'hBooks', 'hCenter']) $(id).addEventListener('change', saveHeading);
+  $('meters').addEventListener('input', build);
+  document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', build));
+  $('all').addEventListener('click', () => { if (parsed) { selected = selected.map(() => true); renderBooks(); build(); } });
+  $('none').addEventListener('click', () => { if (parsed) { selected = selected.map(() => false); renderBooks(); build(); } });
+  refreshPrinter();
+  </script>
+</body>
+</html>

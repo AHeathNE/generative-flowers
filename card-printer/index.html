@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], input[type=text], textarea { font: inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 6px 12px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.icon { padding: 4px 8px; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(320px, 520px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row input[type=number] { width: 78px; }
+    .row input[type=range] { width: 150px; }
+    .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+    .item { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+    .item:first-of-type { border-top: 0; }
+    .item .sel { display: grid; gap: 4px; }
+    .item .sel select { padding: 4px 6px; font-size: 13px; }
+    .item textarea, .item input[type=text] { width: 100%; resize: vertical; }
+    .item textarea { min-height: 36px; }
+    .item .btns { display: grid; gap: 4px; }
+    .item .imgpick { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+    .item .imgpick img { max-height: 36px; max-width: 80px; border: 1px solid var(--line); background: #fff; }
+    .addrow { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    #preview { display: flex; flex-direction: column; align-items: center; gap: 10px; position: sticky; top: 70px; }
+    #preview canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); image-rendering: pixelated; }
+    .cap { color: var(--muted); font-size: 13px; text-align: center; }
+    .cap.warn { color: var(--warn); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Card Printer</h1>
+    <span class="chip" id="printer">Checking printer…</span>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <button id="shuffle" title="Space">Shuffle layout</button>
+    <button id="print" class="primary">Print card</button>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Card size</legend>
+        <div class="row">
+          <label>Preset
+            <select id="preset">
+              <option value="88.9x50.8">US 3.5 × 2 in</option>
+              <option value="85x55">EU 85 × 55 mm</option>
+              <option value="91x55">Japan 91 × 55 mm</option>
+              <option value="70x40">Small 70 × 40 mm</option>
+              <option value="50x50">Square 50 × 50 mm</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label>W <input type="number" id="wMm" min="20" max="200" step="0.1"> mm</label>
+          <label>H <input type="number" id="hMm" min="20" max="200" step="0.1"> mm</label>
+          <button id="swap" title="Swap width and height">⇄ Rotate</button>
+        </div>
+        <div class="row">
+          <label>Margin <input type="number" id="marginMm" min="0" max="20" step="0.5"> mm</label>
+          <label>Min gap <input type="number" id="gapMm" min="0" max="10" step="0.5"> mm</label>
+          <label>Cut allowance <input type="number" id="tailMm" min="0" max="30" step="0.5"> mm</label>
+          <label><input type="checkbox" id="border"> Cut guide</label>
+        </div>
+        <p class="hint" id="sizeHint"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Information &amp; hierarchy</legend>
+        <div id="items"></div>
+        <div class="addrow">
+          <button id="addText">+ Text</button>
+          <button id="addQr">+ QR code</button>
+          <button id="addImage">+ Image</button>
+          <input type="file" id="file" accept="image/*" hidden>
+        </div>
+        <p class="hint">Level 1 is the most important: biggest type, placed first. Order in this list is the reading order used when Randomness is 0.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Look</legend>
+        <div class="row">
+          <label>Randomness <input type="range" id="chaos" min="0" max="1" step="0.05"> <span id="chaosV"></span></label>
+        </div>
+        <div class="row">
+          <label>Level 1 size <input type="number" id="baseMm" min="3" max="30" step="0.5"> mm</label>
+          <label>Step between levels <input type="number" id="ratio" min="1.1" max="3" step="0.1">×</label>
+        </div>
+        <div class="row">
+          <label>Font
+            <select id="font">
+              <option value="sans">Sans</option>
+              <option value="serif">Serif</option>
+              <option value="mono">Mono</option>
+              <option value="narrow">Narrow</option>
+            </select>
+          </label>
+          <label>Images
+            <select id="imageMode"><option value="dither">Dither</option><option value="threshold">Threshold</option></select>
+          </label>
+          <label><input type="checkbox" id="rotate"> Allow sideways small text</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Print run</legend>
+        <div class="row">
+          <label>Copies <input type="number" id="copies" min="1" max="50" step="1"></label>
+          <label><input type="checkbox" id="lock"> Keep this layout (same seed every copy)</label>
+        </div>
+        <p class="hint">Each copy gets a fresh random layout and its own cut.</p>
+      </fieldset>
+    </div>
+
+    <div id="preview">
+      <canvas id="canvas"></canvas>
+      <div class="cap" id="cap"></div>
+      <div class="row">
+        <label>Seed <input type="number" id="seed" step="1" style="width:110px"></label>
+        <button id="png">Save PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="qrcode.js"></script>
+  <script src="card.js"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  const KEY = 'card-printer-v1';
+  const LEVELS = [[1, '1 Primary'], [2, '2 Secondary'], [3, '3 Detail'], [4, '4 Fine print']];
+
+  const DEFAULTS = {
+    wMm: 88.9, hMm: 50.8, marginMm: 4, tailMm: 9, gapMm: 1.5, border: true,
+    chaos: 0.7, baseMm: 8, ratio: 1.6, font: 'sans', imageMode: 'dither', rotate: true,
+    copies: 1, lock: false, seed: 1,
+    items: [
+      { id: 'i1', type: 'text', level: 1, text: 'Ada Lovelace' },
+      { id: 'i2', type: 'text', level: 2, text: 'Analytical Engineer' },
+      { id: 'i3', type: 'text', level: 3, text: 'ada@example.com' },
+      { id: 'i4', type: 'text', level: 3, text: '+44 20 7946 0000' },
+      { id: 'i5', type: 'qr', level: 2, text: 'https://example.com' },
+    ],
+  };
+
+  let S = load();
+  const images = {};                       // item id -> HTMLImageElement
+  let busy = false, lastRaster = null;
+
+  function load() {
+    try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { return { ...DEFAULTS }; }
+  }
+  function save() {
+    // images are kept as data URLs on the item so they survive a reload
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* quota: images just won't persist */ }
+  }
+  function newId() { return 'i' + Math.random().toString(36).slice(2, 8); }
+  function getImage(id) { return images[id]; }
+
+  // ---------- form <-> state ----------
+  const NUM = ['wMm', 'hMm', 'marginMm', 'tailMm', 'gapMm', 'chaos', 'baseMm', 'ratio', 'copies', 'seed'];
+  const CHK = ['border', 'rotate', 'lock'];
+  const SEL = ['font', 'imageMode'];
+
+  function syncForm() {
+    NUM.forEach(k => $(k).value = S[k]);
+    CHK.forEach(k => $(k).checked = S[k]);
+    SEL.forEach(k => $(k).value = S[k]);
+    $('chaosV').textContent = Math.round(S.chaos * 100) + '%';
+    const key = `${S.wMm}x${S.hMm}`;
+    $('preset').value = [...$('preset').options].some(o => o.value === key) ? key : 'custom';
+  }
+
+  NUM.forEach(k => $(k).addEventListener('input', () => {
+    const v = parseFloat($(k).value);
+    if (!isFinite(v)) return;
+    S[k] = v;
+    if (k === 'chaos') $('chaosV').textContent = Math.round(v * 100) + '%';
+    if (k === 'wMm' || k === 'hMm') syncPreset();
+    renderSoon();
+  }));
+  CHK.forEach(k => $(k).addEventListener('change', () => { S[k] = $(k).checked; render(); }));
+  SEL.forEach(k => $(k).addEventListener('change', () => { S[k] = $(k).value; render(); }));
+
+  function syncPreset() {
+    const key = `${S.wMm}x${S.hMm}`;
+    $('preset').value = [...$('preset').options].some(o => o.value === key) ? key : 'custom';
+  }
+  $('preset').addEventListener('change', () => {
+    if ($('preset').value === 'custom') return;
+    const [w, h] = $('preset').value.split('x').map(Number);
+    S.wMm = w; S.hMm = h; syncForm(); render();
+  });
+  $('swap').addEventListener('click', () => { [S.wMm, S.hMm] = [S.hMm, S.wMm]; syncForm(); render(); });
+
+  // ---------- items ----------
+  function renderItems() {
+    const box = $('items');
+    box.innerHTML = '';
+    S.items.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.className = 'item';
+
+      const sel = document.createElement('div');
+      sel.className = 'sel';
+      const kind = document.createElement('span');
+      kind.className = 'hint'; kind.style.margin = 0;
+      kind.textContent = it.type === 'qr' ? 'QR code' : it.type === 'image' ? 'Image' : 'Text';
+      const lv = document.createElement('select');
+      LEVELS.forEach(([v, label]) => lv.add(new Option(label, v)));
+      lv.value = it.level;
+      lv.addEventListener('change', () => { it.level = +lv.value; render(); });
+      sel.append(kind, lv);
+
+      const mid = document.createElement('div');
+      if (it.type === 'image') {
+        mid.className = 'imgpick';
+        const th = document.createElement('img');
+        if (it.data) th.src = it.data;
+        const pick = document.createElement('button');
+        pick.textContent = it.data ? 'Change…' : 'Choose…';
+        pick.addEventListener('click', () => pickImage(it));
+        mid.append(th, pick);
+      } else {
+        const inp = document.createElement(it.type === 'qr' ? 'input' : 'textarea');
+        if (it.type === 'qr') { inp.type = 'text'; inp.placeholder = 'URL or text to encode'; }
+        inp.value = it.text;
+        inp.addEventListener('input', () => { it.text = inp.value; renderSoon(); });
+        inp.dataset.id = it.id;
+        mid.append(inp);
+      }
+
+      const btns = document.createElement('div');
+      btns.className = 'btns';
+      const mk = (label, title, fn, dis) => {
+        const b = document.createElement('button');
+        b.className = 'icon'; b.textContent = label; b.title = title; b.disabled = !!dis;
+        b.addEventListener('click', fn);
+        return b;
+      };
+      btns.append(
+        mk('↑', 'Move up', () => move(idx, -1), idx === 0),
+        mk('↓', 'Move down', () => move(idx, 1), idx === S.items.length - 1),
+        mk('✕', 'Remove', () => { S.items.splice(idx, 1); delete images[it.id]; renderItems(); render(); }),
+      );
+      row.append(sel, mid, btns);
+      box.append(row);
+    });
+  }
+  function move(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= S.items.length) return;
+    [S.items[i], S.items[j]] = [S.items[j], S.items[i]];
+    renderItems(); render();
+  }
+  $('addText').addEventListener('click', () => { const it = { id: newId(), type: 'text', level: 3, text: 'New line' }; S.items.push(it); renderItems(); render(); focusItem(it); });
+  $('addQr').addEventListener('click', () => { const it = { id: newId(), type: 'qr', level: 2, text: 'https://' }; S.items.push(it); renderItems(); render(); focusItem(it); });
+  $('addImage').addEventListener('click', () => {
+    const it = { id: newId(), type: 'image', level: 2, text: '' };
+    S.items.push(it); renderItems(); pickImage(it);
+  });
+
+  function focusItem(it) {
+    const el = document.querySelector(`[data-id="${it.id}"]`);
+    if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select(); }
+  }
+
+  let pickTarget = null;
+  function pickImage(it) { pickTarget = it; $('file').value = ''; $('file').click(); }
+  $('file').addEventListener('change', () => {
+    const f = $('file').files[0];
+    if (!f || !pickTarget) return;
+    const it = pickTarget;
+    const r = new FileReader();
+    r.onload = () => { it.data = r.result; hydrate(it, () => { renderItems(); render(); }); };
+    r.readAsDataURL(f);
+  });
+  function hydrate(it, done) {
+    if (!it.data) return done && done();
+    const img = new Image();
+    img.onload = () => { images[it.id] = img; done && done(); };
+    img.onerror = () => done && done();
+    img.src = it.data;
+  }
+
+  // ---------- render ----------
+  let cardCanvas = null, cur = null;
+
+  let timer = null;
+  function renderSoon() { clearTimeout(timer); timer = setTimeout(render, 150); }
+
+  function render() {
+    clearTimeout(timer);
+    save();
+    cur = CardEngine.layoutCard(S.items, S, S.seed | 0, getImage);
+    cardCanvas = cur.canvas;
+    const cv = $('canvas');
+    cv.width = cardCanvas.width; cv.height = cardCanvas.height;
+    cv.getContext('2d').drawImage(cardCanvas, 0, 0);
+    cv.style.width = Math.min(cardCanvas.width, 520) + 'px';
+
+    const wide = cardCanvas.width > CardEngine.PAPER_DOTS;
+    const tooBig = wide && cardCanvas.height > CardEngine.PAPER_DOTS;
+    const cap = $('cap');
+    cap.className = 'cap';
+    if (!cur.fit) { cap.textContent = 'Not everything fits at this size. Enlarge the card, reduce the margin, or remove items.'; cap.classList.add('warn'); }
+    else if (tooBig) { cap.textContent = 'Both sides are over 72 mm; the paper can’t print this.'; cap.classList.add('warn'); }
+    else cap.textContent = `${S.wMm} × ${S.hMm} mm · ${cardCanvas.width} × ${cardCanvas.height} dots` +
+      (cur.scale < 0.999 ? ` · type shrunk to ${Math.round(cur.scale * 100)}% to fit` : '');
+
+    $('sizeHint').textContent = tooBig ? 'Paper prints 72 mm across: one side must be 72 mm or less.'
+      : wide ? `Wider than the 72 mm print width, so it prints turned 90° (${S.wMm} mm runs along the paper).`
+      : 'Fits the 72 mm print width and prints upright.';
+    $('seed').value = S.seed;
+    $('print').disabled = busy || !cur.fit || tooBig;
+  }
+
+  function reseed() { S.seed = Math.floor(Math.random() * 1e9); }
+  $('shuffle').addEventListener('click', () => { reseed(); render(); });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); $('shuffle').click(); }
+  });
+
+  $('png').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = cardCanvas.toDataURL('image/png');
+    a.download = `card-${S.seed}.png`;
+    a.click();
+  });
+
+  // ---------- printing ----------
+  function setStatus(t, kind = '') { $('status').textContent = t; $('status').dataset.kind = kind; }
+
+  async function refreshPrinterStatus() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found ? (st.writable ? 'Printer ready' : 'Printer: no permission') : 'Printer not found';
+      chip.title = st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch (e) {
+      chip.textContent = 'Print server offline';
+      chip.title = 'Run server.py (see README)';
+      chip.dataset.kind = 'warn';
+    }
+  }
+
+  function toBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function printRun() {
+    if (busy) return;
+    busy = true; $('print').disabled = true;
+    const total = Math.max(1, Math.min(50, S.copies | 0));
+    try {
+      for (let n = 1; n <= total; n++) {
+        if (n > 1 && !S.lock) { reseed(); render(); }
+        if (!cur.fit) throw new Error('Layout does not fit');
+        setStatus(total > 1 ? `Printing ${n} of ${total}…` : 'Sending to printer…');
+        const r = CardEngine.toRaster(cardCanvas, Math.round(S.tailMm * CardEngine.DPM));
+        const res = await fetch('/api/print', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: r.width, height: r.height, data: toBase64(r.bytes) }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      }
+      setStatus(total > 1 ? `Printed ${total} cards.` : 'Printed.', 'ok');
+      if (!S.lock) { reseed(); }
+      setTimeout(() => { if ($('status').dataset.kind === 'ok') setStatus(''); }, 4000);
+    } catch (e) {
+      setStatus(`Not printed: ${e.message}`, 'error');
+    } finally {
+      busy = false;
+      render();
+      refreshPrinterStatus();
+    }
+  }
+  $('print').addEventListener('click', printRun);
+
+  // ---------- start ----------
+  (function init() {
+    syncForm(); renderItems();
+    const pending = S.items.filter(i => i.type === 'image' && i.data);
+    render();
+    pending.forEach(it => hydrate(it, render));
+    refreshPrinterStatus();
+    setInterval(refreshPrinterStatus, 10000);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checklist Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=text] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 520px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1100px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row:first-of-type { margin-top: 0; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    #title { width: 100%; font-size: 17px; font-weight: 600; }
+    .item { display: flex; gap: 4px; align-items: center; margin-top: 5px; }
+    .item .glyph { font: 14px ui-monospace, monospace; color: var(--muted); width: 3ch; flex: none; text-align: center; }
+    .item input { flex: 1; min-width: 0; }
+    .item button { padding: 4px 8px; line-height: 1; }
+    .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    #error { color: var(--warn); }
+    #preview { display: flex; flex-direction: column; align-items: center; }
+    .paper {
+      width: 100%; max-width: 400px; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18);
+      padding: 16px 0; min-height: 120px;
+    }
+    .paper pre { margin: 0; font: 13px/1.35 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre; overflow: hidden; padding: 0 8px; }
+    .paper pre.t2 { font-size: 26px; line-height: 1.2; }
+    .cap { text-align: center; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Checklist Printer</h1>
+    <button id="print" class="primary">Print</button>
+    <button id="clear">Clear list</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Title</legend>
+        <input type="text" id="title" placeholder="Title (optional)" autocomplete="off">
+        <div class="row">
+          <label>Size
+            <select id="titleSize">
+              <option value="1">Normal</option>
+              <option value="2" selected>2&times; Large</option>
+              <option value="3">3&times; Large</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="rule" checked> Line under title</label>
+          <label><input type="checkbox" id="date"> Date</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>List</legend>
+        <div class="row">
+          <label>Marker
+            <select id="style">
+              <option value="box" selected>Boxes [ ]</option>
+              <option value="bullet">Bullets * o -</option>
+            </select>
+          </label>
+          <label>Spacing
+            <select id="spacing">
+              <option value="tight" selected>Tight</option>
+              <option value="loose">Blank line between items</option>
+            </select>
+          </label>
+        </div>
+        <div id="items"></div>
+        <div class="row"><button id="add">+ Add item</button><button id="addSub">+ Add sub-item</button></div>
+        <div class="hint">Enter: new item &middot; Tab / Shift+Tab: make it a sub-item / back &middot; Backspace on an empty item removes it &middot; &uarr;&darr; move between items.</div>
+      </fieldset>
+
+      <div class="hint" id="stats"></div>
+      <div id="error"></div>
+    </div>
+
+    <div>
+      <div id="preview"></div>
+    </div>
+  </div>
+
+  <script src="../text-printer/layout.js"></script>
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'checklist-printer-v1';
+  const MAX_LEVEL = 2;
+  const COLS = Math.floor(DOTS / FONTS.A.w);          // 48 characters at the printer's default font and size
+  const MARKERS = { box: ['[ ]', '[ ]', '[ ]'], bullet: ['*', 'o', '-'] };
+
+  let items = [{ text: '', level: 0 }];
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (s.title != null) $('title').value = s.title;
+      for (const id of ['titleSize', 'style', 'spacing']) if (s[id] != null) $(id).value = s[id];
+      for (const id of ['rule', 'date']) if (s[id] != null) $(id).checked = s[id];
+      if (Array.isArray(s.items) && s.items.length) items = s.items.map((i) => ({ text: String(i.text || ''), level: Math.min(MAX_LEVEL, Math.max(0, i.level | 0)) }));
+    } catch {}
+  }
+  function save() {
+    try {
+      const s = { title: $('title').value, items };
+      for (const id of ['titleSize', 'style', 'spacing']) s[id] = $(id).value;
+      for (const id of ['rule', 'date']) s[id] = $(id).checked;
+      localStorage.setItem(KEY, JSON.stringify(s));
+    } catch {}
+  }
+
+  // Wrap `text` to `cols`; continuation lines are indented to sit under the first word.
+  function wrapHanging(prefix, text, cols) {
+    const pad = ' '.repeat(prefix.length), room = Math.max(1, cols - pad.length), out = [];
+    let cur = prefix, fresh = true;                            // fresh: no word on this line yet
+    for (let word of text.trim().split(/ +/).filter(Boolean)) {
+      while (word.length > room) {                             // a word longer than a line
+        if (!fresh) { out.push(cur); cur = pad; }
+        out.push(cur + word.slice(0, room));
+        word = word.slice(room); cur = pad; fresh = true;
+      }
+      if (fresh) { cur += word; fresh = false; }
+      else if (cur.length + 1 + word.length <= cols) cur += ' ' + word;
+      else { out.push(cur); cur = pad + word; }
+    }
+    if (!fresh) out.push(cur);
+    return out.length ? out : [prefix.replace(/\s+$/, '')];
+  }
+
+  // -> { title: [{text, size}], lines: [strings], blankAfterTitle }
+  function build() {
+    const style = $('style').value, loose = $('spacing').value === 'loose';
+    const tsize = +$('titleSize').value, tcols = Math.floor(COLS / tsize);
+    const titleLines = [];
+    const title = normalize($('title').value).trim();
+    if (title) for (const l of wrapHanging('', title, tcols)) titleLines.push({ text: l, size: tsize });
+    const small = [];
+    if ($('date').checked) small.push(new Date().toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }));
+    if (title && $('rule').checked) small.push('-'.repeat(COLS));
+
+    const body = [];
+    let first = true;
+    for (const it of items) {
+      const text = normalize(it.text).trim();
+      if (!text) continue;
+      if (loose && !first && it.level === 0) body.push('');
+      first = false;
+      const prefix = ' '.repeat(it.level * 4) + MARKERS[style][it.level] + ' ';
+      body.push(...wrapHanging(prefix, text, COLS));
+    }
+    return { titleLines, small, body };
+  }
+
+  function lineList(b) {
+    const lines = [];
+    for (const t of b.titleLines) lines.push({ text: t.text, font: 'A', size: t.size, bold: true, align: 'left' });
+    lines.push(...b.small);
+    if ((b.titleLines.length || b.small.length) && b.body.length) lines.push('');
+    lines.push(...b.body);
+    return lines;
+  }
+
+  // ---- editor ----
+  const itemsEl = $('items');
+  function renderItems(focusIdx, caretEnd) {
+    itemsEl.replaceChildren();
+    items.forEach((it, i) => {
+      const row = document.createElement('div');
+      row.className = 'item';
+      row.style.marginLeft = it.level * 26 + 'px';
+      const g = document.createElement('span');
+      g.className = 'glyph'; g.textContent = MARKERS[$('style').value][it.level];
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.value = it.text; inp.autocomplete = 'off';
+      inp.placeholder = it.level ? 'Sub-item' : 'Item';
+      inp.dataset.i = i;
+      inp.addEventListener('input', () => { items[i].text = inp.value; changed(false); });
+      inp.addEventListener('keydown', (e) => onKey(e, i, inp));
+      row.append(g, inp);
+      for (const [label, title, fn] of [
+        ['←', 'Outdent', () => setLevel(i, items[i].level - 1)],
+        ['→', 'Indent (make a sub-item)', () => setLevel(i, items[i].level + 1)],
+        ['↑', 'Move up', () => move(i, -1)],
+        ['↓', 'Move down', () => move(i, 1)],
+        ['×', 'Remove', () => remove(i)],
+      ]) {
+        const b = document.createElement('button');
+        b.textContent = label; b.title = title; b.tabIndex = -1; b.addEventListener('click', fn);
+        row.appendChild(b);
+      }
+      itemsEl.appendChild(row);
+    });
+    if (focusIdx != null) {
+      const el = itemsEl.querySelector(`input[data-i="${focusIdx}"]`);
+      if (el) { el.focus(); if (caretEnd) el.setSelectionRange(el.value.length, el.value.length); }
+    }
+  }
+  function onKey(e, i, inp) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      items.splice(i + 1, 0, { text: '', level: items[i].level });
+      changed(true, i + 1);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      setLevel(i, items[i].level + (e.shiftKey ? -1 : 1), true);
+    } else if (e.key === 'Backspace' && inp.value === '' && items.length > 1) {
+      e.preventDefault();
+      if (items[i].level > 0) setLevel(i, items[i].level - 1, true);
+      else remove(i, true);
+    } else if (e.key === 'ArrowUp' && i > 0) {
+      e.preventDefault(); itemsEl.querySelector(`input[data-i="${i - 1}"]`).focus();
+    } else if (e.key === 'ArrowDown' && i < items.length - 1) {
+      e.preventDefault(); itemsEl.querySelector(`input[data-i="${i + 1}"]`).focus();
+    }
+  }
+  function setLevel(i, level, refocus) {
+    level = Math.min(MAX_LEVEL, Math.max(0, level));
+    if (i === 0) level = 0;                                    // the first item can't be a sub-item
+    if (level > (items[i - 1] ? items[i - 1].level + 1 : 0)) level = items[i - 1].level + 1;
+    items[i].level = level;
+    // keep the children below from hanging deeper than one step
+    for (let j = i + 1; j < items.length && items[j].level > 0; j++) items[j].level = Math.min(items[j].level, items[j - 1].level + 1);
+    changed(true, refocus ? i : null);
+  }
+  function move(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    items[0].level = 0;
+    for (let k = 1; k < items.length; k++) items[k].level = Math.min(items[k].level, items[k - 1].level + 1);
+    changed(true, j);
+  }
+  function remove(i, focusPrev) {
+    items.splice(i, 1);
+    if (!items.length) items.push({ text: '', level: 0 });
+    items[0].level = 0;
+    changed(true, focusPrev ? Math.max(0, i - 1) : null, focusPrev);
+  }
+  $('add').addEventListener('click', () => { items.push({ text: '', level: 0 }); changed(true, items.length - 1); });
+  $('addSub').addEventListener('click', () => {
+    const last = items[items.length - 1];
+    items.push({ text: '', level: Math.min(MAX_LEVEL, last.level + 1) });
+    changed(true, items.length - 1);
+  });
+  $('clear').addEventListener('click', () => {
+    if (items.some((i) => i.text.trim()) && !confirm('Clear the whole list?')) return;
+    items = [{ text: '', level: 0 }];
+    $('title').value = '';
+    changed(true, 0);
+  });
+
+  // ---- preview ----
+  let current = null;
+  function render() {
+    const b = build();
+    current = b;
+    const host = $('preview');
+    host.replaceChildren();
+    const paper = document.createElement('div'); paper.className = 'paper';
+    for (const l of lineList(b)) {
+      const p = document.createElement('pre');
+      p.textContent = (typeof l === 'string' ? l : l.text) || ' ';
+      if (typeof l !== 'string') { p.style.fontWeight = '700'; p.style.fontSize = 13 * l.size + 'px'; }
+      paper.appendChild(p);
+    }
+    host.appendChild(paper);
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = '— cut —';
+    host.appendChild(cap);
+    const n = items.filter((i) => i.text.trim()).length;
+    $('print').disabled = !n && !b.titleLines.length;
+    $('stats').textContent = `${n} item${n === 1 ? '' : 's'} · ${COLS} characters per line · printer's default font and size`;
+    $('error').textContent = '';
+  }
+
+  let timer;
+  function changed(rebuildEditor, focusIdx, caretEnd) {
+    save();
+    if (rebuildEditor) renderItems(focusIdx, caretEnd);
+    clearTimeout(timer); timer = setTimeout(render, 80);
+  }
+  for (const id of ['title', 'titleSize', 'rule', 'date', 'spacing']) $(id).addEventListener('input', () => changed(false));
+  $('style').addEventListener('input', () => changed(true));
+
+  // ---- printer ----
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch {
+      chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn';
+    }
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  $('print').addEventListener('click', async () => {
+    const lines = lineList(build());
+    if (!lines.length) return;
+    $('print').disabled = true;
+    setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print-text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ font: 'A', size: 1, pages: [{ lines, footer: null, rows: null }] }),
+      });
+      const j = await r.json();
+      if (r.ok) setStatus('Printed.', 'ok'); else setStatus(j.error || 'Print failed', 'error');
+    } catch {
+      setStatus('Could not reach the server.', 'error');
+    }
+    $('print').disabled = false;
+    refreshPrinter();
+  });
+
+  load();
+  renderItems();
+  render();
+  refreshPrinter();
+  </script>
+</body>
+</html>

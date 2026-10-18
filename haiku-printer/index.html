@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Haiku Printer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Special+Elite&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled, select:disabled, input:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row.rng { flex-wrap: nowrap; }
+    .row.rng > label { width: 78px; flex: none; color: var(--muted); font-size: 13px; }
+    .row.rng input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
+    .row.rng select { flex: 1; min-width: 0; }
+    .val { color: var(--muted); font-size: 13px; min-width: 3.2em; text-align: right; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+    textarea { width: 100%; resize: vertical; min-height: 78px; margin-top: 6px; font-family: Georgia, serif; font-size: 16px; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+    .seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 6px 12px; }
+    .seg button:last-child { border-right: 0; }
+    #seed { width: 112px; }
+    #syl { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    #syl b { color: var(--warn); }
+    #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; max-height: 232px; overflow: auto; margin-top: 8px; padding: 2px; }
+    #grid button { padding: 0; height: 62px; border: 2px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+    #grid button.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+    #grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 78px); overflow: auto; padding: 4px; }
+    @media (max-width: 820px) { #stage { position: static; max-height: none; } }
+    #pv { width: 576px; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Haiku Printer</h1>
+    <button id="btnPrint" class="primary" disabled>Print</button>
+    <button id="btnRoll" disabled title="New haiku (Space)">New haiku</button>
+    <button id="btnSave" title="Save the preview as a PNG">Save PNG</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="prChip" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Haiku</legend>
+        <div class="row">
+          <div class="seg" id="modeSeg">
+            <button data-mode="found" class="on" title="Three runs of consecutive words straight from the book">Found in the book</button>
+            <button data-mode="remix" title="New lines from a Markov chain trained on the book">Remix</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>Seed <input type="number" id="seed" min="0" step="1"></label>
+          <label><input type="checkbox" id="sea" checked> Favour whale &amp; sea words</label>
+        </div>
+        <textarea id="lines" spellcheck="false" aria-label="Haiku text"></textarea>
+        <div id="syl"></div>
+        <div class="hint" id="where"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Whale</legend>
+        <div class="row">
+          <button id="btnRandomWhale">Random whale</button>
+          <label><input type="checkbox" id="rollWhale" checked> New whale with every new haiku</label>
+        </div>
+        <div id="grid"></div>
+        <div class="row">
+          <button id="btnMine">Use my own image…</button>
+          <input type="file" id="mineFile" accept="image/*" hidden>
+        </div>
+        <div class="hint" id="whaleCredit"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Text on the picture</legend>
+        <div class="row rng"><label>Style</label>
+          <select id="style">
+            <option value="strip-w">Black text on white strips</option>
+            <option value="strip-b">White text on black strips</option>
+            <option value="block-w">Black text on a white block</option>
+            <option value="block-b">White text on a black block</option>
+            <option value="halo-b">Black text, white outline</option>
+            <option value="halo-w">White text, black outline</option>
+            <option value="inv-text">Inverse text, no background</option>
+            <option value="inv-strip">Inverse strips, text in negative space</option>
+            <option value="inv-block">Inverse block, text in negative space</option>
+          </select></div>
+        <div class="row rng"><label>Font</label>
+          <select id="font">
+            <option>Playfair Display</option>
+            <option>IM Fell English</option>
+            <option>Special Elite</option>
+            <option>Space Mono</option>
+            <option>Georgia</option>
+          </select></div>
+        <div class="row">
+          <label><input type="checkbox" id="bold" checked> Bold</label>
+          <label><input type="checkbox" id="italic" checked> Italic</label>
+        </div>
+        <div class="row rng"><label>Size</label><input type="range" id="size" min="16" max="90" value="34"><span class="val" id="sizeV"></span></div>
+        <div class="row rng"><label>Line space</label><input type="range" id="lead" min="100" max="200" value="140"><span class="val" id="leadV"></span></div>
+        <div class="row rng"><label>Margin</label><input type="range" id="margin" min="0" max="80" value="18"><span class="val" id="marginV"></span></div>
+        <div class="row rng"><label>Align</label>
+          <select id="align"><option value="left">Left</option><option value="center">Centred</option><option value="right">Right</option></select></div>
+        <div class="row rng"><label>Position</label>
+          <select id="pos"><option value="top">Top</option><option value="middle">Centre (middle of the picture)</option><option value="bottom">Bottom</option><option value="random">Random (from seed)</option></select></div>
+        <div class="hint">Size shrinks automatically if the longest line would not fit.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Picture</legend>
+        <div class="row rng"><label>Layout</label>
+          <select id="orient">
+            <option value="auto">Auto (wide pictures turned along the roll)</option>
+            <option value="upright">Horizontal (across the roll, text upright)</option>
+            <option value="sideways">Turned (along the roll, read by turning the paper)</option>
+          </select></div>
+        <div class="row rng"><label>Dither</label>
+          <select id="dither"></select></div>
+        <div class="row">
+          <label><input type="checkbox" id="autoTone" checked> Auto tone</label>
+        </div>
+        <div class="row rng"><label>Ink target</label><input type="range" id="ink" min="15" max="60" value="34"><span class="val" id="inkV"></span></div>
+        <div class="row rng"><label>Contrast</label><input type="range" id="contrast" min="-50" max="50" value="10"><span class="val" id="contrastV"></span></div>
+        <div class="row rng"><label>Brightness</label><input type="range" id="bright" min="-50" max="50" value="0"><span class="val" id="brightV"></span></div>
+        <div class="row rng"><label>Longest</label><input type="range" id="maxMm" min="60" max="600" step="10" value="300"><span class="val" id="maxMmV"></span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Print</legend>
+        <div class="row">
+          <label><input type="checkbox" id="credit" checked> Credit line (chapter and image source)</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="creditTurn"> Turn the credit with the picture (turned layout)</label>
+        </div>
+        <div class="row">
+          <label>Print <input type="number" id="batchN" min="1" max="50" value="5" style="width:70px"> different ones</label>
+          <button id="btnBatch" disabled>Print batch</button>
+          <button id="btnStop" hidden>Stop</button>
+        </div>
+        <div class="hint">Each print in a batch gets its own haiku and a random whale.</div>
+      </fieldset>
+    </div>
+
+    <div id="stage">
+      <canvas id="pv" width="576" height="400"></canvas>
+      <div id="stageBar"></div>
+    </div>
+  </div>
+
+<script src="rita.min.js"></script>
+<script src="../illustrated-printer/dither.js"></script>
+<script src="haiku.js"></script>
+<script>const DOTS = 576;   // dither.js reads this</script>
+<script>
+(() => {
+  const CUT_MARGIN_MM = 9, KEY = 'haiku-printer-v1';
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = {
+    mode: 'found', seed: 1, sea: true, rollWhale: true, whale: '', style: 'strip-w', font: 'Playfair Display',
+    bold: true, italic: true, size: 34, lead: 140, margin: 18, align: 'center', pos: 'bottom', orient: 'auto',
+    dither: 'floyd', autoTone: true, ink: 34, contrast: 10, bright: 0, maxMm: 300, credit: true, creditTurn: false, batchN: 5,
+  };
+  let S = { ...DEFAULTS };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} };
+
+  let whales = [], lines = ['', '', ''], meta = null, busy = false, stopFlag = false;
+  const imgCache = new Map();
+  let baseCache = { key: '', base: null };
+
+  function setStatus(msg, kind) { const s = $('status'); s.textContent = msg || ''; s.dataset.kind = kind || ''; }
+  const cur = () => whales.find(w => w.file === S.whale) || whales[0];
+
+  // ---- random helpers ----
+  const newSeed = () => Math.floor(Math.random() * 1e9);
+  function mulberry(seed) { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  // ---- images ----
+  function loadImg(src) {
+    if (!imgCache.has(src)) imgCache.set(src, new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image failed: ' + src)); i.src = src; }));
+    return imgCache.get(src);
+  }
+
+  // the picture, rotated if needed and dithered to 1-bit; cached until the picture or tone settings change
+  async function getBase(entry, cW = 0) {
+    const img = await loadImg(entry.file);
+    const wide = img.naturalWidth / img.naturalHeight > 1.15;
+    const sideways = S.orient === 'sideways' || (S.orient === 'auto' && wide);
+    const key = [entry.file, sideways, S.dither, S.autoTone, S.ink, S.contrast, S.bright, S.maxMm, cW].join('|');
+    if (baseCache.key !== key) {
+      let src = img;
+      if (sideways) {                                                // quarter turn clockwise
+        const c = document.createElement('canvas'); c.width = img.naturalHeight; c.height = img.naturalWidth;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(img, 0, 0);
+        src = Object.assign(c, { naturalWidth: c.width, naturalHeight: c.height });
+      }
+      const base = processPhoto(src, { sizePct: (DOTS - cW) / DOTS * 100, maxH: S.maxMm * 8, dither: S.dither, autoLevels: true, autoTone: S.autoTone,
+        targetInk: S.ink, midtones: 0, brightness: S.bright, contrast: S.contrast, align: cW ? 'right' : 'center', pitch: 1 });
+      baseCache = { key, base: { ...base, sideways } };
+    }
+    return baseCache.base;
+  }
+
+  // ---- compose the print: dithered picture + haiku (+ credit line) -> 1-bit ----
+  async function compose(entry, hLines, hMeta, seed) {
+    const CF = '13px "Space Mono", monospace', CGAP = 10, CLH = 17;
+    const wrapCredit = (hm, width) => {
+      const tmp = document.createElement('canvas').getContext('2d'); tmp.font = CF;
+      const wrap = (str) => { const ws = str.split(' '), ls = []; let cur = ''; for (const w of ws) { const t = cur ? cur + ' ' + w : w; if (tmp.measureText(t).width > width && cur) { ls.push(cur); cur = w; } else cur = t; } if (cur) ls.push(cur); return ls; };
+      return [...wrap(hm.credit), ...wrap(`Image: ${entry.title}${entry.source ? ' · ' + entry.source : ''}`)];
+    };
+    // turned layout with the credit turned too: the credit gets a strip along one edge of the paper and the picture is made narrower
+    const img0 = await loadImg(entry.file);
+    const sideways0 = S.orient === 'sideways' || (S.orient === 'auto' && img0.naturalWidth / img0.naturalHeight > 1.15);
+    let cW = 0, cLines = null;
+    if (S.credit && S.creditTurn && sideways0 && hMeta) {
+      const maxH = S.maxMm * 8, ar = img0.naturalWidth / img0.naturalHeight;
+      cW = 60;
+      for (let k = 0; k < 5; k++) {
+        const tw = DOTS - cW, long = Math.min(tw * ar, maxH);
+        cLines = wrapCredit(hMeta, long - 24);
+        const need = CGAP + cLines.length * CLH + 6;
+        if (need === cW) break; cW = need;
+      }
+    }
+    const base = await getBase(entry, cW);
+    const th = base.h, sideways = base.sideways;
+    const fam = `"${S.font}", Georgia, serif`, wt = S.bold ? '700' : '400', st = S.italic ? 'italic' : 'normal';
+    try { await document.fonts.load(`${st} ${wt} 32px "${S.font}"`); await document.fonts.load('13px "Space Mono"'); } catch (_) {}
+
+    const P = document.createElement('canvas'); P.width = DOTS; P.height = th;
+    const g = P.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, th);
+    g.drawImage(base.canvas, 0, -PHOTO_PAD);
+
+    // text, in the picture's own orientation (sideways: x runs down the roll)
+    const Lw = sideways ? th : DOTS, Lh = sideways ? base.w : th;
+    g.save();
+    if (sideways) g.setTransform(0, 1, -1, 0, DOTS, 0);
+    const text = hLines.filter(l => l.trim());
+    const sty = S.style, inverse = sty.startsWith('inv'), isStrip = /strip/.test(sty), isBlock = /block/.test(sty), isHalo = sty.startsWith('halo');
+    // inverse styles are drawn into a mask (black = flip the dithered dots under it) and applied afterwards
+    let mask = null, tg = g;
+    if (inverse) { mask = document.createElement('canvas'); mask.width = DOTS; mask.height = th; tg = mask.getContext('2d', { willReadFrequently: true }); tg.fillStyle = '#fff'; tg.fillRect(0, 0, DOTS, th); if (sideways) tg.setTransform(0, 1, -1, 0, DOTS, 0); }
+    if (text.length) {
+      const boxed = isStrip || isBlock;
+      const dark = sty.endsWith('-b');
+      // strip-b / block-b: black box, white text.  halo-b: black text, white outline.  halo-w: white text, black outline.
+      const textBlack = isHalo ? sty === 'halo-b' : !dark;
+      const boxBlack = boxed && !inverse ? dark : false;
+      let size = S.size;
+      const padX = boxed ? Math.round(size * 0.35) : Math.round(size * 0.15);
+      const setFont = () => { tg.font = `${st} ${wt} ${size}px ${fam}`; };
+      setFont();
+      const avail = Lw - 2 * S.margin - 2 * padX;
+      let widest = Math.max(...text.map(l => tg.measureText(l).width));
+      if (widest > avail) { size = Math.max(10, size * avail / widest); setFont(); widest = Math.max(...text.map(l => tg.measureText(l).width)); }
+      const lh = size * S.lead / 100, blockH = lh * text.length;
+      const rnd = mulberry(seed + 7);
+      const room = Math.max(0, Lh - 2 * S.margin - blockH);
+      const top = S.pos === 'top' ? S.margin : S.pos === 'middle' ? S.margin + room / 2 : S.pos === 'bottom' ? S.margin + room : S.margin + room * rnd();
+      const anchor = (w) => S.align === 'left' ? S.margin + padX : S.align === 'right' ? Lw - S.margin - padX - w : (Lw - w) / 2;
+      tg.textBaseline = 'middle'; tg.lineJoin = 'round';
+      // in a mask: boxes are black (flipped) and a box's text is white (left as the picture); with no box the text itself is black
+      const boxFill = inverse ? '#000' : boxBlack ? '#000' : '#fff', textFill = inverse ? (boxed ? '#fff' : '#000') : textBlack ? '#000' : '#fff';
+      if (isBlock) {
+        const x = anchor(widest) - padX;
+        tg.fillStyle = boxFill; tg.fillRect(x, top - lh * 0.12, widest + 2 * padX, blockH + lh * 0.24);
+      }
+      text.forEach((l, i) => {
+        const w = tg.measureText(l).width, x = anchor(w), cy = top + lh * (i + 0.5);
+        if (isStrip) { tg.fillStyle = boxFill; tg.fillRect(x - padX, cy - lh * 0.5, w + 2 * padX, lh); }
+        if (isHalo) { tg.lineWidth = size * 0.26; tg.strokeStyle = textBlack ? '#fff' : '#000'; tg.strokeText(l, x, cy); }
+        tg.fillStyle = textFill; tg.fillText(l, x, cy);
+      });
+    }
+    if (cW) {                                                        // credit turned with the picture, in the strip past the picture's edge
+      g.font = CF; g.fillStyle = '#000'; g.textBaseline = 'top';
+      cLines.forEach((l, i) => g.fillText(l, 12, base.w + CGAP + i * CLH));
+    }
+    if (inverse) {
+      const pd = g.getImageData(0, 0, DOTS, th), md = tg.getImageData(0, 0, DOTS, th);
+      for (let i = 0; i < DOTS * th; i++) if (md.data[i * 4] < 128) { const v = pd.data[i * 4] < 128 ? 255 : 0; pd.data[i * 4] = pd.data[i * 4 + 1] = pd.data[i * 4 + 2] = v; }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(pd, 0, 0);
+    }
+    g.restore();
+
+    // credit line under the picture, always upright across the paper
+    let out = P;
+    if (S.credit && hMeta && !cW) {
+      const f = CF, gap = 12, lhC = CLH, cl = wrapCredit(hMeta, DOTS - 24);
+      const H = th + gap + cl.length * lhC + 10;
+      out = document.createElement('canvas'); out.width = DOTS; out.height = H;
+      const o = out.getContext('2d', { willReadFrequently: true });
+      o.fillStyle = '#fff'; o.fillRect(0, 0, DOTS, H); o.drawImage(P, 0, 0);
+      o.font = f; o.fillStyle = '#000'; o.textBaseline = 'top';
+      cl.forEach((l, i) => o.fillText(l, 12, th + gap + i * lhC));
+    }
+    const w = out.width, h = out.height;
+    const d = out.getContext('2d').getImageData(0, 0, w, h).data, bits = new Uint8Array(w * h);
+    for (let i = 0; i < bits.length; i++) bits[i] = d[i * 4] < 128 ? 1 : 0;
+    return { bits, w, h, sideways };
+  }
+
+  function paint(p) {
+    const cv = $('pv'); cv.width = p.w; cv.height = p.h;
+    const c = cv.getContext('2d'), im = c.createImageData(p.w, p.h);
+    for (let i = 0; i < p.bits.length; i++) { const v = p.bits[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    c.putImageData(im, 0, 0);
+    const mm = p.h / 8;
+    $('stageBar').textContent = `${p.w} × ${p.h} dots · ${mm.toFixed(0)} mm long${p.sideways ? ' · picture turned sideways' : ''}`;
+  }
+
+  function pack(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function sendPrint(p) {
+    const r = await fetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: p.w, height: p.h, data: pack(p.bits, p.w, p.h), cutMarginMm: CUT_MARGIN_MM, long: p.h > 2400 }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+  }
+
+  // ---- rendering the live preview (latest request wins) ----
+  let renderToken = 0, renderTimer = null, last = null;
+  function render(now) {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(async () => {
+      const tok = ++renderToken;
+      try {
+        const e = cur(); if (!e) return;
+        const p = await compose(e, lines, meta, S.seed);
+        if (tok !== renderToken) return;
+        last = p; paint(p);
+      } catch (err) { setStatus(err.message, 'error'); }
+    }, now ? 0 : 120);
+  }
+
+  // ---- haiku ----
+  async function makeHaiku(seed, mode) {
+    return mode === 'found' ? HaikuEngine.found(seed, { sea: S.sea }) : await HaikuEngine.remix(seed, { sea: S.sea });
+  }
+  function showHaiku() {
+    $('lines').value = lines.join('\n');
+    updateSyl();
+    $('where').textContent = meta ? meta.credit : '';
+  }
+  function updateSyl() {
+    const ls = $('lines').value.split('\n').slice(0, 3), want = [5, 7, 5];
+    $('syl').innerHTML = 'Syllables: ' + want.map((w, i) => { const n = HaikuEngine.count(ls[i] || ''); return n === w ? n : `<b>${n}</b>`; }).join(' · ') + ' &nbsp;(5 · 7 · 5)';
+  }
+  async function generate() {
+    setStatus(S.mode === 'remix' ? 'Training the Markov chain on the book… (first time takes a couple of seconds)' : '');
+    try {
+      const h = await makeHaiku(S.seed, S.mode);
+      lines = h.lines; meta = h.meta; showHaiku(); setStatus(''); render(true);
+    } catch (e) { setStatus('Could not make a haiku: ' + e.message, 'error'); }
+  }
+  async function roll() {
+    if (busy) return;
+    S.seed = newSeed(); $('seed').value = S.seed;
+    if (S.rollWhale) pickWhale(randomWhale(), false);
+    save(); await generate();
+  }
+  const randomWhale = () => { const o = whales.filter(w => w.file !== S.whale && !w.custom); return o[Math.floor(Math.random() * o.length)]; };
+
+  // ---- whale picker ----
+  function buildGrid() {
+    const gr = $('grid'); gr.innerHTML = '';
+    whales.forEach(w => {
+      const b = document.createElement('button'); b.title = w.title; b.dataset.file = w.file;
+      const i = document.createElement('img'); i.src = w.file; i.loading = 'lazy'; i.alt = w.title; b.appendChild(i);
+      b.onclick = () => { pickWhale(w, true); };
+      gr.appendChild(b);
+    });
+    markWhale();
+  }
+  function markWhale() {
+    [...$('grid').children].forEach(b => b.classList.toggle('on', b.dataset.file === S.whale));
+    const w = cur(); $('whaleCredit').textContent = w ? `${w.title}${w.source ? ' · ' + w.source : ''}` : '';
+  }
+  function pickWhale(w, rerender) {
+    if (!w) return;
+    S.whale = w.file; save(); markWhale();
+    const b = [...$('grid').children].find(x => x.dataset.file === w.file); if (b) b.scrollIntoView({ block: 'nearest' });
+    if (rerender) render();
+  }
+
+  // ---- controls ----
+  const sliders = { size: 'size', lead: 'lead', margin: 'margin', ink: 'ink', contrast: 'contrast', bright: 'bright', maxMm: 'maxMm' };
+  function bindControls() {
+    for (const [id, k] of Object.entries(sliders)) {
+      const el = $(id), v = $(id + 'V'); el.value = S[k];
+      const f = () => { v.textContent = id === 'lead' ? (el.value / 100).toFixed(2) : id === 'maxMm' ? el.value + ' mm' : id === 'ink' ? el.value + '%' : el.value; };
+      el.addEventListener('input', () => { S[k] = +el.value; f(); save(); render(); }); f();
+    }
+    for (const id of ['style', 'font', 'align', 'pos', 'orient', 'dither']) {
+      const el = $(id); if (id === 'dither') for (const [k, v] of Object.entries(DITHERS)) el.add(new Option(v, k));
+      el.value = S[id]; el.addEventListener('change', () => { S[id] = el.value; save(); render(); });
+    }
+    for (const id of ['bold', 'italic', 'autoTone', 'credit', 'creditTurn']) { const el = $(id); el.checked = S[id]; el.addEventListener('change', () => { S[id] = el.checked; syncTone(); save(); render(); }); }
+    for (const id of ['sea', 'rollWhale']) { const el = $(id); el.checked = S[id]; el.addEventListener('change', () => { S[id] = el.checked; save(); if (id === 'sea') generate(); }); }
+    const syncTone = () => { $('ink').disabled = !S.autoTone; };
+    syncTone();
+    $('batchN').value = S.batchN; $('batchN').addEventListener('change', () => { S.batchN = Math.max(1, Math.min(50, +$('batchN').value || 1)); save(); });
+    $('seed').value = S.seed;
+    $('seed').addEventListener('change', () => { S.seed = Math.max(0, Math.floor(+$('seed').value || 0)); save(); generate(); });
+    $('lines').addEventListener('input', () => { lines = $('lines').value.split('\n').slice(0, 3); updateSyl(); render(); });
+    document.querySelectorAll('#modeSeg button').forEach(b => {
+      b.classList.toggle('on', b.dataset.mode === S.mode);
+      b.onclick = () => { S.mode = b.dataset.mode; document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b)); save(); generate(); };
+    });
+    $('btnRoll').onclick = roll;
+    $('btnRandomWhale').onclick = () => pickWhale(randomWhale(), true);
+    $('btnMine').onclick = () => $('mineFile').click();
+    $('mineFile').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const w = { file: URL.createObjectURL(f), title: f.name.replace(/\.[^.]+$/, ''), source: 'my image', custom: true };
+      whales.unshift(w); buildGrid(); pickWhale(w, true); e.target.value = '';
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !/^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); roll(); }
+    });
+    $('btnSave').onclick = () => { if (!last) return; $('pv').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'haiku-whale.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); };
+  }
+
+  // ---- printer ----
+  async function checkPrinter() {
+    const chip = $('prChip');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      const ok = st.found && st.writable;
+      chip.textContent = ok ? 'Printer ready' : st.message; chip.dataset.kind = ok ? 'ok' : 'warn';
+      return ok;
+    } catch (_) { chip.textContent = 'Print server not running (open via http://localhost:8765/haiku-printer/)'; chip.dataset.kind = 'warn'; return false; }
+  }
+  function setBusy(b) { busy = b; ['btnPrint', 'btnBatch', 'btnRoll'].forEach(id => $(id).disabled = b); $('btnStop').hidden = !(b && $('btnStop').dataset.batch); }
+
+  $('btnPrint').onclick = async () => {
+    setBusy(true); setStatus('Sending…');
+    try { const p = await compose(cur(), lines, meta, S.seed); await sendPrint(p); setStatus('Sent to printer.', 'ok'); }
+    catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    setBusy(false); checkPrinter();
+  };
+
+  $('btnBatch').onclick = async () => {
+    const n = Math.max(1, Math.min(50, +$('batchN').value || 1));
+    if (n > 5 && !confirm(`Print ${n} different haiku?`)) return;
+    setBusy(true); stopFlag = false; $('btnStop').dataset.batch = '1'; $('btnStop').hidden = false;
+    let done = 0;
+    try {
+      for (let i = 0; i < n && !stopFlag; i++) {
+        setStatus(`Printing ${i + 1} of ${n}…`);
+        S.seed = newSeed(); $('seed').value = S.seed;
+        pickWhale(randomWhale(), false);
+        const h = await makeHaiku(S.seed, S.mode); lines = h.lines; meta = h.meta; showHaiku();
+        const p = await compose(cur(), lines, meta, S.seed); last = p; paint(p);
+        await sendPrint(p); done++;
+        await new Promise(r => setTimeout(r, 600));
+      }
+      setStatus(stopFlag ? `Stopped after ${done}.` : `Printed ${done}.`, 'ok');
+    } catch (e) { setStatus(`Stopped after ${done}: ${e.message}`, 'error'); }
+    save(); $('btnStop').dataset.batch = ''; setBusy(false); checkPrinter();
+  };
+  $('btnStop').onclick = () => { stopFlag = true; };
+
+  // ---- start ----
+  (async () => {
+    bindControls(); checkPrinter();
+    try {
+      whales = await (await fetch('whales.json')).json();
+      if (!whales.some(w => w.file === S.whale)) S.whale = whales[Math.floor(Math.random() * whales.length)].file;
+      buildGrid();
+      await HaikuEngine.load(setStatus);
+      S.seed = S.seed || newSeed(); $('seed').value = S.seed;
+      ['btnPrint', 'btnBatch', 'btnRoll'].forEach(id => $(id).disabled = false);
+      await generate();
+    } catch (e) { setStatus('Could not start: ' + e.message, 'error'); }
+  })();
+})();
+</script>
+</body>
+</html>

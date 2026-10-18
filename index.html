@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generative Flowers</title>
+  <style>
+    :root {
+      --paper: #fbf6f1;
+      --ink: #1b1b1b;
+      --muted: #7a726b;
+      --pink: #ff6ea5;
+      --red: #e10a1e;
+      --card: #ffffff;
+      --line: #eadfd6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      min-height: 100vh;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 64px 16px 80px; }
+    h1 {
+      font-size: clamp(2rem, 6vw, 3rem);
+      font-weight: normal;
+      margin: 0 0 8px;
+      background: linear-gradient(90deg, var(--pink), var(--red));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      width: fit-content;
+    }
+    .sub { color: var(--muted); margin: 0 0 40px; line-height: 1.5; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+    a.card {
+      display: block;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 20px;
+      color: inherit;
+      text-decoration: none;
+      transition: transform .15s, border-color .15s;
+    }
+    a.card:hover, a.card:focus-visible { transform: translateY(-2px); border-color: var(--pink); outline: none; }
+    .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .name { font-size: 1.15rem; }
+    .tag { font: 12px system-ui, sans-serif; color: var(--red); letter-spacing: .04em; text-transform: uppercase; }
+    .desc { margin: 6px 0 0; color: var(--muted); font: 14px/1.5 system-ui, sans-serif; }
+    .section { font: 12px system-ui, sans-serif; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin: 36px 0 12px; font-weight: normal; }
+    .section:first-of-type { margin-top: 0; }
+    details.group { margin-bottom: 12px; }
+    details.group > summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 14px 20px; cursor: pointer; list-style: none; font-size: 1.15rem;
+    }
+    details.group > summary::-webkit-details-marker { display: none; }
+    details.group > summary::before { content: "\25B8"; color: var(--red); margin-right: 10px; transition: transform .15s; display: inline-block; }
+    details.group[open] > summary::before { transform: rotate(90deg); }
+    details.group > summary span:first-child { flex: 1; }
+    details.group > summary:hover, details.group > summary:focus-visible { border-color: var(--pink); outline: none; }
+    .count { font: 12px system-ui, sans-serif; color: var(--muted); }
+    details.group > ul { margin-top: 14px; }
+    .keys { margin-top: 36px; color: var(--muted); font: 13px/1.6 system-ui, sans-serif; }
+    kbd { background: #f1e8e0; border-radius: 4px; padding: 1px 6px; font: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Generative Flowers</h1>
+    <p class="sub">p5.js sketches of blossoms moving through pink and red, with a black ink option. Pick a version.</p>
+    <h2 class="section">Printing tools</h2>
+    <details class="group" open>
+      <summary><span>Text &amp; documents</span><span class="count">9</span></summary>
+      <ul>
+      <li><a class="card" href="text-printer/">
+        <div class="top"><span class="name">Text printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Print any text on the Epson TM-T20III in the printer's own font: full continuous, or cut into pages with page numbers and orphan/widow control. Live preview, page count, adjustable size.</p>
+      </a></li>
+      <li><a class="card" href="book-printer/">
+        <div class="top"><span class="name">Book printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Print a long text a book at a time, or split into roll-sized parts that each fit one paper roll. Load a .txt file, pick books, print each part separately.</p>
+      </a></li>
+      <li><a class="card" href="text-prep/">
+        <div class="top"><span class="name">Text prep</span><span class="tag">Tool</span></div>
+        <p class="desc">Clean up text before printing: read a PDF or .txt, remove page numbers, join hard-wrapped lines into paragraphs, mend page-break splits, find and replace OCR errors, then save a .txt or send it to a printer.</p>
+      </a></li>
+      <li><a class="card" href="redact-printer/">
+        <div class="top"><span class="name">Redaction printer</span><span class="tag">Tool</span></div>
+        <p class="desc">The text printer with censorship bars (mark words, list them, or bar random ones) and glyph replacement using the printer's own character set. Barred words are never sent to the printer.</p>
+      </a></li>
+      <li><a class="card" href="checklist-printer/">
+        <div class="top"><span class="name">Checklist printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Make a to-do list with a title, then print it with boxes or bullets in the printer's own default font. Items can have sub-items (Tab to indent).</p>
+      </a></li>
+      <li><a class="card" href="calendar-printer/">
+        <div class="top"><span class="name">Calendar printer</span><span class="tag">Tool</span></div>
+        <p class="desc">A month calendar in the printer's own font under a banner of hand-drawn flowers. Pick the month and year, Sunday or Monday start, and print one month or all twelve (one cut each).</p>
+      </a></li>
+      <li><a class="card" href="checklist-designer/">
+        <div class="top"><span class="name">Checklist designer</span><span class="tag">Tool</span></div>
+        <p class="desc">The checklist printer as a picture: choose fonts for the title and items, a border (double, scalloped, ticket zigzag&hellip;), and the look of the checkboxes or bullets (hand-drawn, flowers, stars&hellip;). Items can be marked done.</p>
+      </a></li>
+      <li><a class="card" href="illustrated-printer/">
+        <div class="top"><span class="name">Illustrated printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Text with photos. Loads a PDF's text and photos, keeps each photo with its caption, and prints the photos dithered to black and white (Floyd&ndash;Steinberg, Atkinson, ordered halftone or threshold) at the size you choose.</p>
+      </a></li>
+      <li><a class="card" href="haiku-printer/">
+        <div class="top"><span class="name">Haiku printer</span><span class="tag">Tool</span></div>
+        <p class="desc">A 5-7-5 haiku from Moby-Dick, printed over a public-domain picture of a whale. Either found word for word in the book, or remixed from a Markov chain trained on it (RiTa.js). Pick or shuffle the whale, restyle the text, print one or a batch.</p>
+      </a></li>
+      </ul>
+    </details>
+    <details class="group" open>
+      <summary><span>Images &amp; layout</span><span class="count">6</span></summary>
+      <ul>
+      <li><a class="card" href="poster-maker/">
+        <div class="top"><span class="name">Poster maker</span><span class="tag">Tool</span></div>
+        <p class="desc">Lay out a poster on an image or blank page: add text and drag it around as black, white, or inverted-tone text, with or without a highlight box. Print it dithered on the receipt printer or export a PNG.</p>
+      </a></li>
+      <li><a class="card" href="figure-printer/">
+        <div class="top"><span class="name">Figure printer</span><span class="tag">Tool</span></div>
+        <p class="desc">A long strip of images with captions. Add images in order, give each a title, description and citation, and print them as one continuous roll (or cut after each).</p>
+      </a></li>
+      <li><a class="card" href="censor-printer/">
+        <div class="top"><span class="name">Censor printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Prints a photo as a 1-bit image with censoring: blocky blackout or blur brushes, boxes, full-width bands, and automatic text detection.</p>
+      </a></li>
+      <li><a class="card" href="tile-printer/">
+        <div class="top"><span class="name">Tile printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Splits one image into a grid of sheets and prints each as its own strip on the receipt printer, with optional overlap, row/column labels and corner marks, so the pieces can be assembled into a big picture.</p>
+      </a></li>
+      <li><a class="card" href="repeat-printer/">
+        <div class="top"><span class="name">Repeat printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Repeats a word, phrase, icon or image down the roll for a set length (in mm, or a number of repeats). Choose size, gap, columns across, rotation, brick offset and dividers; whole repeats are spaced to fill the length exactly.</p>
+      </a></li>
+      <li><a class="card" href="repeat-text-printer/">
+        <div class="top"><span class="name">Repeat printer &middot; printer's font</span><span class="tag">Tool</span></div>
+        <p class="desc">The repeat printer in the Epson's own built-in text (ESC/POS), not a picture: cycle words, phrases and block or box characters down the roll for a set length, once per line or filling the line. Fast, crisp, and uses very little data.</p>
+      </a></li>
+      </ul>
+    </details>
+    <details class="group" open>
+      <summary><span>Cards &amp; scanning</span><span class="count">5</span></summary>
+      <ul>
+      <li><a class="card" href="card-printer/">
+        <div class="top"><span class="name">Card printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Business cards with a new random layout every print. Set the card size, give each line a hierarchy level, add a QR code or logo, and print one or many.</p>
+      </a></li>
+      <li><a class="card" href="specimen-printer/">
+        <div class="top"><span class="name">Specimen printer</span><span class="tag">Tool</span></div>
+        <p class="desc">A type-specimen slip for a Tippity Type font: foundry, font name set in the font, an alphabet, Moby-Dick phrases, and a QR code to download it.</p>
+      </a></li>
+      <li><a class="card" href="scanner-generator/">
+        <div class="top"><span class="name">Scanner generator</span><span class="tag">Tool</span></div>
+        <p class="desc">Scan a barcode or QR code and get a texture unique to it, or press a button for a business card with a fresh texture each time. Kiosk mode hides the interface so a USB scanner or button does everything; also takes a full card design as a PNG.</p>
+      </a></li>
+      <li><a class="card" href="playing-cards/">
+        <div class="top"><span class="name">Playing cards</span><span class="tag">Tool</span></div>
+        <p class="desc">A standard 52-card deck where every card's icons are scattered at random without overlapping, and each card's name wanders inside its top-left corner cell. As large as the paper allows (72 mm across), portrait or landscape; the whole deck prints as a few strips cut between cards.</p>
+      </a></li>
+      <li><a class="card" href="degrade-printer/">
+        <div class="top"><span class="name">Degrade printer</span><span class="tag">Tool</span></div>
+        <p class="desc">Print, scan the paper, crop the scan, print it again, and repeat. Finds the paper on the scanner glass, remembers the crop, keeps every generation, and saves them side by side as a contact sheet to show the image wearing away.</p>
+      </a></li>
+      </ul>
+    </details>
+    <h2 class="section">Generative sketches</h2>
+    <details class="group">
+      <summary><span>Flowers &middot; v1&ndash;v7</span><span class="count">7</span></summary>
+      <ul>
+      <li><a class="card" href="v7-packed/">
+        <div class="top"><span class="name">v7 &middot; Packed, wide size range</span></div>
+        <p class="desc">Black five-petal flowers from tiny to large, packed tight using their real outlines so they never touch. Stops when full; <kbd>r</kbd> clears.</p>
+      </a></li>
+      <li><a class="card" href="v6-black/">
+        <div class="top"><span class="name">v6 &middot; Black ink, fills the page</span></div>
+        <p class="desc">Five-petal flowers in black only, drawn fast. It stops when the page is full and only clears when you press <kbd>r</kbd>.</p>
+      </a></li>
+      <li><a class="card" href="v5-handdrawn/">
+        <div class="top"><span class="name">v5 &middot; Always five petals</span></div>
+        <p class="desc">Same as v4, but every flower has exactly five petals. Size, petal shape and centre still vary.</p>
+      </a></li>
+      <li><a class="card" href="v4-handdrawn/">
+        <div class="top"><span class="name">v4 &middot; Hand-drawn U petals</span></div>
+        <p class="desc">Closed centre loop with open U-shaped petals that start and end on it. Petals touch, flowers don't. Colour shifts pink &harr; red along the line as it's drawn.</p>
+      </a></li>
+      <li><a class="card" href="v3-handdrawn/">
+        <div class="top"><span class="name">v3 &middot; Hand-drawn, no overlap</span></div>
+        <p class="desc">Each petal is its own closed loop around the centre, with no overlap. Same pink &harr; red colour shift along the line.</p>
+      </a></li>
+      <li><a class="card" href="v2-handdrawn/">
+        <div class="top"><span class="name">v2 &middot; Hand-drawn, first pass</span></div>
+        <p class="desc">The first version drawn stroke by stroke from the reference sketch: wobbly marker petals, overlapping loops, colour drifting per flower.</p>
+      </a></li>
+      <li><a class="card" href="v1-blossoms/">
+        <div class="top"><span class="name">v1 &middot; Cherry blossoms</span></div>
+        <p class="desc">Filled, notched cherry petals with veins and stamens that bloom in across the page and fade between pink, red and black.</p>
+      </a></li>
+      </ul>
+    </details>
+    <details class="group">
+      <summary><span>Patterns for the receipt printer &middot; v8&ndash;v14</span><span class="count">7</span></summary>
+      <ul>
+      <li><a class="card" href="v14-letters-fonts/">
+        <div class="top"><span class="name">v14 &middot; Letters, choose your font</span></div>
+        <p class="desc">The letter pattern with a font picker: 47 Google Fonts (needs internet), any Google Fonts name you type, or a font installed here. Choose characters, tilt and sizes.</p>
+      </a></li>
+      <li><a class="card" href="v13-plaid-sliders/">
+        <div class="top"><span class="name">v13 &middot; Plaid designer</span></div>
+        <p class="desc">The woven plaid with sliders instead of randomness: thread size, stripes, widths, darkness, fine lines, weave and more. Same settings always give the same plaid.</p>
+      </a></li>
+      <li><a class="card" href="v12-plaid/">
+        <div class="top"><span class="name">v12 &middot; Woven plaid</span></div>
+        <p class="desc">A tartan-style plaid woven from black, white and heather threads in a twill or plain weave. Every dot is already 1-bit. Each new drawing is a new plaid.</p>
+      </a></li>
+      <li><a class="card" href="v11-cardboard/">
+        <div class="top"><span class="name">v11 &middot; Cardboard letters</span></div>
+        <p class="desc">The v10 letter pattern in CardboardFont, the cut-out font installed on this machine. Same receipt-printer setup.</p>
+      </a></li>
+      <li><a class="card" href="v10-letters/">
+        <div class="top"><span class="name">v10 &middot; Comic Relief letters</span></div>
+        <p class="desc">A&ndash;Z in Comic Relief (Google Fonts), tilted and packed tight by their real letter shapes without touching. Same receipt-printer setup as v8/v9.</p>
+      </a></li>
+      <li><a class="card" href="v9-wireframe/">
+        <div class="top"><span class="name">v9 &middot; 3D wireframes</span></div>
+        <p class="desc">Spheres, cubes and pyramids as see-through wireframes at random 3D angles, packed tight without touching. Same receipt-printer setup as v8.</p>
+      </a></li>
+      <li><a class="card" href="v8-print/">
+        <div class="top"><span class="name">v8 &middot; Receipt printer</span></div>
+        <p class="desc">The v7 drawing at exact paper size for an Epson TM-T20III (80 mm wide; 80, 160 or 240 mm long). New drawing, Print button, 1-bit output.</p>
+      </a></li>
+      </ul>
+    </details>
+    <details class="group">
+      <summary><span>Lines &amp; tubes &middot; v15&ndash;v22</span><span class="count">9</span></summary>
+      <ul>
+      <li><a class="card" href="v22-wandering-fill/">
+        <div class="top"><span class="name">v22 &middot; Wandering fill</span></div>
+        <p class="desc">One line starts in a corner but wanders across the page in smooth loops and S-curves, instead of following the border. A slider blends from wandering to following. Gaps it leaves are filled by new lines. Printable on the receipt printer.</p>
+      </a></li>
+      <li><a class="card" href="v21-organic-fill/">
+        <div class="top"><span class="name">v21 &middot; Organic fill</span></div>
+        <p class="desc">One free-moving line starts in a corner and winds inward to fill the strip: no grid, just a steady gap from the edge and its own earlier passes, with organic drift. New lines fill the gaps it leaves. Printable on the receipt printer.</p>
+      </a></li>
+      <li><a class="card" href="v20-snake-print/">
+        <div class="top"><span class="name">v20 &middot; Snake strip</span></div>
+        <p class="desc">The snake fill as a printable strip for the receipt printer (80, 160 or 240 mm). A black hollow tube or solid line inside an optional frame, animated on screen and finished instantly when you print. A new snake each print.</p>
+      </a></li>
+      <li><a class="card" href="v19-3d-tubes-even/">
+        <div class="top"><span class="name">v19 &middot; 3D tubes, evenly spread</span></div>
+        <p class="desc">v18's tubes with the left-drift bug fixed and start points spread evenly over the page, so they no longer pile up against one edge. Optional wall steering. Density scales with strip length.</p>
+      </a></li>
+      <li><a class="card" href="v19-snake/">
+        <div class="top"><span class="name">v19 &middot; Snake fill</span></div>
+        <p class="desc">A snake like the one in the game Snake slithers around the window, always growing and never crossing itself, until the screen is full. Hand-drawn hollow tube, pink &harr; red or black. Screen only; sliders for speed, thickness and squiggliness.</p>
+      </a></li>
+      <li><a class="card" href="v18-3d-tubes-in-frame/">
+        <div class="top"><span class="name">v18 &middot; 3D tubes in a frame</span></div>
+        <p class="desc">True-perspective wireframe tubes that wander toward and away from you but never leave a border, with rounded ends and hidden lines removed. Tube density scales with the strip length. Sliders for density, thickness, length and depth.</p>
+      </a></li>
+      <li><a class="card" href="v17-3d-tube-fill/">
+        <div class="top"><span class="name">v17 &middot; 3D tube fill</span></div>
+        <p class="desc">The squiggle fill with every line drawn as a 3D tube: it swells and thins as if coming toward and away from you, with rings and a highlight. Nothing touches or crosses the border.</p>
+      </a></li>
+      <li><a class="card" href="v16-squiggle-fill/">
+        <div class="top"><span class="name">v16 &middot; Squiggle fill</span></div>
+        <p class="desc">Wavy lines that fill the whole page and stop short of a border: no line crosses another or the frame. Optional ribbon (tube) outlines, with sliders for spacing, squiggliness and direction.</p>
+      </a></li>
+      <li><a class="card" href="v15-3d-squiggles/">
+        <div class="top"><span class="name">v15 &middot; 3D squiggles</span></div>
+        <p class="desc">Wireframe tubes that wander toward and away from you in true perspective, running down the strip, across it, or both, at any angle. Sliders for lines, thickness, squiggliness and depth.</p>
+      </a></li>
+      </ul>
+    </details>
+    <details class="group" open>
+      <summary><span>Hearts &middot; v23</span><span class="count">1</span></summary>
+      <ul>
+      <li><a class="card" href="v23-hearts/">
+        <div class="top"><span class="name">v23 &middot; Hand-drawn hearts</span><span class="tag">Latest</span></div>
+        <p class="desc">The generative flowers, with hearts drawn from a sketch: one thick wobbly marker stroke per heart that starts at the bottom point, climbs one side, dips at the notch and comes back to finish exactly where it began. Every heart is different; packed tight without touching. Printable on the receipt printer (80, 160 or 240 mm).</p>
+      </a></li>
+      </ul>
+    </details>
+    <p class="keys">In every sketch: <kbd>space</kbd> pink/red &harr; black &middot; <kbd>s</kbd> save PNG &middot; <kbd>r</kbd> restart (v2&ndash;v7) or reseed (v1) &middot; click to add a flower.</p>
+  </main>
+</body>
+</html>

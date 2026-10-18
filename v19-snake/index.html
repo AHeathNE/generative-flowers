@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snake Fill</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    :root { --paper: #fbf6f1; --ink: #1b1b1b; --muted: #7a726b; --line: #e3d9d0; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    canvas { display: block; }
+    #panel {
+      position: fixed; left: 12px; top: 12px; width: 250px; max-height: calc(100vh - 24px); overflow: auto;
+      background: rgba(251, 246, 241, .94); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 12px;
+      box-shadow: 0 2px 14px rgba(0, 0, 0, .12);
+    }
+    #panel.hidden { display: none; }
+    #panel h2 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+    .row { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; margin-bottom: 8px; }
+    .row input { grid-column: 1 / -1; width: 100%; accent-color: var(--ink); }
+    .row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+    select, button { font: inherit; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+    .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    #stat { margin-top: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #hint { position: fixed; right: 12px; bottom: 8px; color: var(--muted); font-size: 12px; background: rgba(251, 246, 241, .8); padding: 2px 8px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <aside id="panel">
+    <h2>Snake fill</h2>
+    <div id="sliders"></div>
+    <div class="field"><label for="style">Body</label>
+      <select id="style"><option value="tube">Hollow tube</option><option value="line">Solid line</option></select></div>
+    <div class="field"><label for="palette">Colour</label>
+      <select id="palette"><option value="pink">Pink &harr; red</option><option value="black">Black</option></select></div>
+    <div class="field"><label for="respawn">New snake when boxed in</label><input type="checkbox" id="respawn" checked></div>
+    <div class="btns"><button id="restart">Restart</button><button id="save">Save PNG</button></div>
+    <div id="stat"></div>
+  </aside>
+  <div id="hint">space: pink/black &middot; r: restart &middot; up/down: speed &middot; h: hide panel &middot; s: save</div>
+  <script src="sketch.js"></script>
+</body>
+</html>

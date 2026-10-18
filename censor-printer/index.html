@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Censor Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number] { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    input[type=range] { width: 140px; }
+    input[type=number] { width: 70px; }
+    .val { color: var(--muted); font-size: 13px; min-width: 3.2em; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+    .seg label { padding: 6px 12px; cursor: pointer; border-right: 1px solid var(--line); gap: 0; }
+    .seg label:last-child { border-right: 0; }
+    .seg input { display: none; }
+    .seg label:has(input:checked) { background: var(--ink); color: #fff; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+    .stats { color: var(--muted); font-size: 13px; }
+    .stats b { color: var(--ink); }
+    #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 78px); overflow: auto; padding: 4px; }
+    @media (max-width: 820px) { #stage { position: static; max-height: none; } }
+    #stageBar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
+    #stageBar select { padding: 3px 8px; font-size: 13px; }
+    #canvasBox { position: relative; flex: none; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); }
+    #canvasBox canvas { display: block; width: 100%; height: auto; }
+    #view { image-rendering: pixelated; }
+    #overlay { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+    #overlay.crop { cursor: zoom-in; }
+    button.armed { background: var(--ink); color: #fff; border-color: var(--ink); }
+    #drop { width: 100%; max-width: 640px; border: 2px dashed var(--line); border-radius: 12px; padding: 70px 20px; text-align: center; color: var(--muted); }
+    #drop.over { border-color: var(--ink); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Censor Printer</h1>
+    <button id="print" class="primary" disabled>Print</button>
+    <button id="load">Load image…</button>
+    <input type="file" id="loadFile" accept="image/*" hidden>
+    <button id="undo" disabled title="Ctrl+Z">Undo</button>
+    <button id="redo" disabled title="Ctrl+Shift+Z">Redo</button>
+    <button id="clearAll" disabled>Clear censoring</button>
+    <button id="resetAll" title="Put every setting back to its default. The photo, crop and censoring stay.">Reset settings</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Crop, zoom &amp; rotate</legend>
+        <div class="row">
+          <button id="cropArm" disabled>Zoom to an area</button>
+          <button id="cropOut" disabled>Zoom out</button>
+          <button id="cropAll" disabled>Whole photo</button>
+        </div>
+        <div class="row">
+          <button id="rotL" disabled title="Turn the photo a quarter turn anticlockwise">&#8634; Rotate left</button>
+          <button id="rotR" disabled title="Turn the photo a quarter turn clockwise">&#8635; Rotate right</button>
+          <span class="val" id="rotInfo"></span>
+        </div>
+        <div class="hint" id="cropInfo">Drag a box over the part of the photo you want. It is printed filling the whole width, so small detail (patterns, fabric, text) gets bigger dots. Censoring stays attached to the picture when you zoom.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Censor</legend>
+        <div class="row">
+          <span class="seg" id="modeSeg">
+            <label><input type="radio" name="mode" value="black" checked>Blackout</label>
+            <label><input type="radio" name="mode" value="blur">Blur</label>
+            <label><input type="radio" name="mode" value="erase">Erase</label>
+          </span>
+        </div>
+        <div class="row">
+          <span class="seg" id="shapeSeg">
+            <label><input type="radio" name="shape" value="brush" checked>Brush</label>
+            <label><input type="radio" name="shape" value="box">Box</label>
+            <label><input type="radio" name="shape" value="band">Full-width band</label>
+          </span>
+        </div>
+        <div class="row">
+          <label>Block size <input type="range" id="cell" min="4" max="64" step="2" value="16"><span class="val" id="cellV"></span></label>
+        </div>
+        <div class="row">
+          <label>Brush <input type="range" id="brushN" min="1" max="8" step="1" value="1"><span class="val" id="brushNV"></span></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="snap" checked> Snap boxes and bands to the grid</label>
+          <label><input type="checkbox" id="showGrid"> Show grid</label>
+          <label><input type="checkbox" id="showBoxes"> Outline censored areas</label>
+        </div>
+        <div class="hint">Drag on the picture. The brush paints whole blocks; a box covers a rectangle; a band blacks out (or blurs) the full width of the sheet at the height you drag. Erase removes what's under it.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Blur</legend>
+        <div class="row">
+          <label>Style
+            <select id="blurStyle">
+              <option value="pixelate">Pixelate (blocky)</option>
+              <option value="smooth">Smooth blur</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Drawn &amp; text <input type="range" id="blurAmt" min="4" max="80" step="2" value="50"><span class="val" id="blurAmtV"></span></label>
+        </div>
+        <div class="row">
+          <label>Faces <input type="range" id="faceBlur" min="4" max="80" step="2" value="40"><span class="val" id="faceBlurV"></span></label>
+        </div>
+        <div class="row">
+          <label>Bodies <input type="range" id="bodyBlur" min="4" max="80" step="2" value="50"><span class="val" id="bodyBlurV"></span></label>
+        </div>
+        <div class="hint">Blur is applied before the picture is turned into dots, so it can't be undone from the print. Strength is the block size in dots: bigger hides more, and a small one can still be recognisable. Each kind of blur has its own strength, and moving a slider changes everything of that kind already on the picture (Faces and Bodies apply to what Find faces and Find body regions added; Drawn &amp; text to your own strokes and Find text).</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Find automatically</legend>
+        <div class="row">
+          <button id="findText" disabled>Find text</button>
+          <label>Boxes
+            <select id="textGroup">
+              <option value="word">per word</option>
+              <option value="line">per line</option>
+            </select>
+          </label>
+          <label>Padding <input type="number" id="textPad" min="0" max="40" value="4"> dots</label>
+          <label>Min confidence <input type="number" id="textConf" min="0" max="99" value="70"></label>
+        </div>
+        <div class="hint">Reads text in the photo (Tesseract) and censors each box in the current mode (Blackout or Blur). Raise the confidence if it boxes things that aren't text. Review the result and Erase or Undo anything you want to keep. </div>
+        <div class="row">
+          <button id="findFaces" disabled>Find faces</button>
+          <label>Padding <input type="number" id="facePad" min="0" max="100" value="30"> %</label>
+          <label>Min confidence <input type="number" id="faceConf" min="10" max="99" value="50"></label>
+        </div>
+        <div class="hint">Faces are found with Google's BlazeFace model, which runs in this browser tab (nothing is uploaded). It misses some turned, tiny or covered faces, so check the result before printing. Nothing here detects nudity itself; for exact body parts, use the brush, box or band.</div>
+        <div class="row">
+          <button id="findPose" disabled>Find body regions</button>
+          <label><input type="checkbox" id="poseChest" checked> Chest</label>
+          <label><input type="checkbox" id="poseHips" checked> Hips &amp; upper thighs</label>
+          <label title="Needs both ticked. One box from the shoulders to the upper thighs, so no strip is left uncovered between them."><input type="checkbox" id="poseJoin"> Join into one box</label>
+          <label>Margin <input type="number" id="posePad" min="0" max="100" value="25"> %</label>
+        </div>
+        <div class="hint">Body regions come from a pose model (Google BlazePose, in this tab; it also uses the face finder to place its crops): it finds shoulders, hips and knees and proposes boxes around the chest and hips. Tick <b>Join into one box</b> for a single shoulders-to-thighs box per person (no strip left at the waist); when someone's hips are out of frame you still get the chest box. It does <b>not</b> judge what is visible, so clothed people get boxed too: Erase or Undo the ones you don't want. It works best on one fairly large person at a time and misses people who are small, cropped or hidden.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Picture</legend>
+        <div class="row">
+          <label>Width <input type="range" id="sizePct" min="20" max="100" step="1" value="100"><span class="val" id="sizePctV"></span></label>
+          <label>Align
+            <select id="align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Dithering <select id="dither"></select></label>
+          <label><input type="checkbox" id="auto" checked> Auto levels</label>
+        </div>
+        <div class="row">
+          <label>Detail <input type="range" id="detail" min="0" max="300" step="10" value="0"><span class="val" id="detailV"></span></label>
+        </div>
+        <div class="hint">Sharpens small, low-contrast detail (patterns, fabric, texture) before the picture is turned into dots, so it survives the printer's coarse dots. Censored areas are not sharpened.</div>
+        <div class="row">
+          <label>Brightness <input type="range" id="brightness" min="-100" max="100" value="0"><span class="val" id="brightnessV"></span></label>
+        </div>
+        <div class="row">
+          <label>Contrast <input type="range" id="contrast" min="-100" max="100" value="0"><span class="val" id="contrastV"></span></label>
+        </div>
+        <div class="row">
+          <label>Dot gain fix <input type="range" id="dotGain" min="0" max="100" value="100"><span class="val" id="dotGainV"></span></label>
+        </div>
+        <div class="hint">The printer's dots spread a little, so mid-tones print darker than the dots say. This lightens the picture before it is turned into dots to cancel that (measured on this printer). The preview shows the print as it will come out; at 0% the preview goes darker, like an uncorrected print.</div>
+      </fieldset>
+    </div>
+
+    <div id="stage">
+      <div id="drop">Drop an image here, paste one, or use <b>Load image…</b></div>
+      <div id="stageBar" hidden>
+        <label>Preview <select id="zoom">
+          <option value="1" selected>Actual print size</option>
+          <option value="1.5">1.5&times;</option>
+          <option value="2">2&times;</option>
+          <option value="3">3&times;</option>
+          <option value="fit">Fit to window</option>
+        </select></label>
+        <span class="stats" id="stats"></span>
+      </div>
+      <div id="canvasBox" hidden>
+        <canvas id="view"></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>const DOTS = 576;</script>
+  <script src="../illustrated-printer/dither.js"></script>
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const MAX_ROWS = 4800;            // 600 mm of paper per job
+  const SLICE_ROWS = 1200;          // the server accepts one picture strip up to 2400 rows
+
+  // ---- state ----
+  let img = null, srcBlob = null;
+  let strokes = [], redo = [];      // stroke: { mode: 'black'|'blur'|'erase', rects: [[x0,y0,x1,y1] as fractions of the image] }
+  let draft = null;                 // stroke being drawn: { mode, shape, cells:Set|null, a:{x,y}, b:{x,y} }
+  let hover = null;                 // pointer position in dots, for the cursor outline
+  let size = { w: 0, h: 0 };        // processed size in dots
+  let result = null;                // last rendered { bits, w, h }
+  // The part of the photo being shown, as fractions of the whole photo. Censoring is stored in the same whole-photo
+  // fractions, so it stays on the same bit of the picture however you crop.
+  let crop = { x0: 0, y0: 0, x1: 1, y1: 1 }, cropStack = [], cropArmed = false;
+  // Rotation (clockwise, 0/90/180/270) is applied to the whole photo before cropping. Crop and censoring stay in
+  // fractions of the ORIGINAL photo, so they keep to the same content whichever way it is turned.
+  let rot = 0;
+  const toView = (x, y) => (rot === 0 ? [x, y] : rot === 90 ? [1 - y, x] : rot === 180 ? [1 - x, 1 - y] : [y, 1 - x]);     // original -> turned photo
+  const fromView = (u, v) => (rot === 0 ? [u, v] : rot === 90 ? [v, 1 - u] : rot === 180 ? [1 - u, 1 - v] : [1 - v, u]);   // turned photo -> original
+  const viewCrop = () => { const a = toView(crop.x0, crop.y0), b = toView(crop.x1, crop.y1); return { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) }; };
+  const cropW = () => { const v = viewCrop(); return v.x1 - v.x0; }, cropH = () => { const v = viewCrop(); return v.y1 - v.y0; };   // crop size as shown
+  // a spot on the picture as shown (dots) -> its place in the original photo
+  const dotToSrc = (dx, dy, w = size.w, h = size.h) => { const v = viewCrop(); return fromView(v.x0 + dx / w * (v.x1 - v.x0), v.y0 + dy / h * (v.y1 - v.y0)); };
+  const dotsToSrcRect = (x0, y0, x1, y1) => { const a = dotToSrc(x0, y0), b = dotToSrc(x1, y1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
+  // box in original-photo fractions -> dots on the picture as shown (may lie outside it)
+  const srcBoxToDots = (x0, y0, x1, y1, w = size.w, h = size.h) => {
+    const p = toView(x0, y0), q = toView(x1, y1), v = viewCrop(), cw = v.x1 - v.x0, ch = v.y1 - v.y0;
+    return { x0: (Math.min(p[0], q[0]) - v.x0) / cw * w, y0: (Math.min(p[1], q[1]) - v.y0) / ch * h, x1: (Math.max(p[0], q[0]) - v.x0) / cw * w, y1: (Math.max(p[1], q[1]) - v.y0) / ch * h };
+  };
+  const onPicture = (b) => b.x1 > 0 && b.y1 > 0 && b.x0 < size.w && b.y0 < size.h;
+
+  for (const [k, v] of Object.entries(DITHERS)) $('dither').add(new Option(v, k));
+  $('dither').value = 'atkinson';
+
+  // ---- settings (not the picture) ----
+  const SETTINGS = ['cell', 'brushN', 'snap', 'showGrid', 'showBoxes', 'blurStyle', 'blurAmt', 'faceBlur', 'bodyBlur', 'textGroup', 'textPad', 'textConf', 'facePad', 'faceConf', 'poseChest', 'poseHips', 'poseJoin', 'posePad', 'dither', 'auto', 'detail', 'brightness', 'contrast', 'dotGain', 'align', 'zoom'];
+  const RESETTABLE = [...SETTINGS, 'sizePct'];
+  const DEFAULTS = Object.fromEntries(RESETTABLE.map((k) => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value]));
+  try {
+    const s = JSON.parse(localStorage.getItem('censorPrinter') || '{}');
+    for (const k of SETTINGS) if (k in s) { const el = $(k); el.type === 'checkbox' ? (el.checked = s[k]) : (el.value = s[k]); }
+  } catch {}
+  const save = () => { try { localStorage.setItem('censorPrinter', JSON.stringify(Object.fromEntries(SETTINGS.map((k) => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch {} };
+
+  const radio = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+  function opts() {
+    return {
+      sizePct: +$('sizePct').value, align: $('align').value, dither: $('dither').value, auto: $('auto').checked,
+      brightness: +$('brightness').value, contrast: +$('contrast').value, gain: +$('dotGain').value / 100, detail: +$('detail').value / 100,
+      blurStyle: $('blurStyle').value, cell: +$('cell').value,
+      blurByKind: { hand: +$('blurAmt').value, text: +$('blurAmt').value, face: +$('faceBlur').value, body: +$('bodyBlur').value },
+    };
+  }
+  function labels() {
+    $('cellV').textContent = $('cell').value + ' dots';
+    $('brushNV').textContent = $('brushN').value + '×' + $('brushN').value;
+    for (const id of ['blurAmt', 'faceBlur', 'bodyBlur']) $(id + 'V').textContent = $(id).value + ' dots';
+    $('sizePctV').textContent = $('sizePct').value + '%';
+    $('brightnessV').textContent = $('brightness').value;
+    $('contrastV').textContent = $('contrast').value;
+    $('detailV').textContent = $('detail').value + '%';
+    $('dotGainV').textContent = $('dotGain').value + '%';
+  }
+
+  // ---- loading ----
+  function loadBlob(blob) {
+    if (!blob || !blob.type.startsWith('image/')) return setStatus('That is not an image.', 'error');
+    const url = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => {
+      img = im; srcBlob = blob; strokes = []; redo = []; draft = null; baseCache = null;
+      crop = { x0: 0, y0: 0, x1: 1, y1: 1 }; cropStack = []; cropArmed = false; rot = 0;
+      $('drop').hidden = true; $('canvasBox').hidden = false; $('stageBar').hidden = false;
+      ['print', 'findText', 'findFaces', 'findPose', 'cropArm', 'rotL', 'rotR'].forEach((id) => ($(id).disabled = false));
+      setStatus(`Loaded ${im.naturalWidth}×${im.naturalHeight}.`);
+      render();
+    };
+    im.onerror = () => setStatus('Could not read that image.', 'error');
+    im.src = url;
+  }
+  $('load').onclick = () => $('loadFile').click();
+  $('loadFile').onchange = (e) => { loadBlob(e.target.files[0]); e.target.value = ''; };
+  document.addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith('image/')); if (f) loadBlob(f); });
+  for (const t of ['dragover', 'dragenter']) document.addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+  for (const t of ['dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.remove('over'); });
+  document.addEventListener('drop', (e) => loadBlob(e.dataTransfer.files[0]));
+
+  // ---- image processing ----
+  let baseCache = null, blurCache = new Map();
+  function getBase(o) {
+    const sx = crop.x0 * img.naturalWidth, sy = crop.y0 * img.naturalHeight, sw = (crop.x1 - crop.x0) * img.naturalWidth, sh = (crop.y1 - crop.y0) * img.naturalHeight;
+    const quarter = rot === 90 || rot === 270, viewW = quarter ? sh : sw, viewH = quarter ? sw : sh;     // size of the crop once turned, in photo pixels
+    const tw = Math.max(8, Math.round(DOTS * o.sizePct / 100));
+    const th = Math.max(8, Math.round(viewH * tw / viewW));
+    const key = `${tw}x${th}|r${rot}|${crop.x0.toFixed(5)},${crop.y0.toFixed(5)},${crop.x1.toFixed(5)},${crop.y1.toFixed(5)}`;
+    if (baseCache && baseCache.key === key) return baseCache;
+    const c = document.createElement('canvas'); c.width = tw; c.height = th;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, tw, th);
+    g.imageSmoothingQuality = 'high';
+    g.save();
+    if (rot === 90) { g.translate(tw, 0); g.rotate(Math.PI / 2); } else if (rot === 180) { g.translate(tw, th); g.rotate(Math.PI); } else if (rot === 270) { g.translate(0, th); g.rotate(-Math.PI / 2); }
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, quarter ? th : tw, quarter ? tw : th);
+    g.restore();
+    const px = g.getImageData(0, 0, tw, th).data, gray = new Float32Array(tw * th);
+    for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    blurCache.clear();
+    return (baseCache = { key, w: tw, h: th, gray, srcW: viewW });
+  }
+
+  function pixelate(src, w, h, b) {
+    const out = new Float32Array(w * h);
+    for (let by = 0; by < h; by += b) for (let bx = 0; bx < w; bx += b) {
+      const x1 = Math.min(w, bx + b), y1 = Math.min(h, by + b);
+      let sum = 0;
+      for (let y = by; y < y1; y++) for (let x = bx; x < x1; x++) sum += src[y * w + x];
+      const avg = sum / ((x1 - bx) * (y1 - by));
+      for (let y = by; y < y1; y++) for (let x = bx; x < x1; x++) out[y * w + x] = avg;
+    }
+    return out;
+  }
+  function blurPass(src, dst, w, h, r, horizontal) {
+    const n = horizontal ? w : h, lines = horizontal ? h : w, stride = horizontal ? 1 : w, lineStride = horizontal ? w : 1;
+    const at = (base, i) => src[base + Math.min(n - 1, Math.max(0, i)) * stride];
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStride;
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += at(base, i);
+      for (let i = 0; i < n; i++) {
+        dst[base + i * stride] = sum / (2 * r + 1);
+        sum += at(base, i + r + 1) - at(base, i - r);
+      }
+    }
+  }
+  function smoothBlur(src, w, h, amt) {
+    const r = Math.max(1, Math.round(amt / 2));
+    let a = Float32Array.from(src), t = new Float32Array(w * h);
+    for (let pass = 0; pass < 3; pass++) { blurPass(a, t, w, h, r, true); blurPass(t, a, w, h, r, false); }
+    return a;
+  }
+  function getBlurred(base, o, amt) {
+    const key = base.key + '|' + o.blurStyle + '|' + amt;
+    if (!blurCache.has(key)) {
+      if (blurCache.size >= 6) blurCache.delete(blurCache.keys().next().value);
+      blurCache.set(key, o.blurStyle === 'smooth' ? smoothBlur(base.gray, base.w, base.h, amt) : pixelate(base.gray, base.w, base.h, amt));
+    }
+    return blurCache.get(key);
+  }
+
+  // mask: 0 = untouched, 1 = blur, 2 = black. amt: the blur strength (dots) at each blur pixel, taken from the slider
+  // for the stroke's kind (the stronger where blurs overlap). Strokes are replayed in order, so a later blackout or erase wins.
+  const MODE_VAL = { erase: 0, blur: 1, black: 2 };
+  function buildMask(w, h, o) {
+    const mask = new Uint8Array(w * h), amt = new Uint8Array(w * h);
+    for (const s of strokes) {
+      const v = MODE_VAL[s.mode], a = o.blurByKind[s.kind || 'hand'];
+      for (const r of s.rects) {
+        const q = srcBoxToDots(r[0], r[1], r[2], r[3], w, h);
+        const x0 = Math.max(0, Math.round(q.x0)), x1 = Math.min(w, Math.round(q.x1));
+        const y0 = Math.max(0, Math.round(q.y0)), y1 = Math.min(h, Math.round(q.y1));
+        for (let y = y0; y < y1; y++) {
+          const row = y * w;
+          if (v !== 1) { mask.fill(v, row + x0, row + x1); continue; }
+          // blur over blur: keep the stronger one, so a face is never left softer because a body box overlaps it
+          for (let i = row + x0; i < row + x1; i++) { amt[i] = mask[i] === 1 ? Math.max(amt[i], a) : a; mask[i] = 1; }
+        }
+      }
+    }
+    return { mask, amt };
+  }
+
+  // Dot gain, measured on this printer: scanned two prints, aligned each to the dots that were sent, and compared the
+  // blurred tones (averaged over both). Table of [fraction of black dots, darkness on the paper]; mid-tones print much
+  // darker than sent. Re-measure if the paper or the printer's heat setting changes.
+  const DOT_GAIN = [[0, 0], [0.05, 0.055], [0.15, 0.17], [0.25, 0.31], [0.35, 0.50], [0.45, 0.665], [0.55, 0.73], [0.65, 0.78], [0.75, 0.815], [0.85, 0.86], [0.95, 0.90], [1, 1]];
+  function interp(table, x, from, to) {
+    for (let i = 1; i < table.length; i++) if (x <= table[i][from]) {
+      const a = table[i - 1], b = table[i], t = (x - a[from]) / ((b[from] - a[from]) || 1);
+      return a[to] + (b[to] - a[to]) * t;
+    }
+    return table[table.length - 1][to];
+  }
+  const printedDark = (d) => interp(DOT_GAIN, d, 0, 1);        // dots sent -> darkness you get
+  // Dithering has its own tone response (Atkinson, for one, throws away part of the error and so lightens/crushes tones),
+  // so the dots sent for a gray are found by running the dither on flat patches. Then dither and dot gain are undone together.
+  const ditherResp = new Map();
+  function ditherResponse(type) {                              // gray 0..255 -> fraction of black dots the dither produces
+    if (ditherResp.has(type)) return ditherResp.get(type);
+    const S = 96, lut = new Float32Array(256), pts = [];
+    for (let v = 0; v <= 255; v += 5) {
+      const bits = ditherGray(new Float32Array(S * S).fill(v), S, S, type);
+      let sum = 0, n = 0;
+      for (let y = 24; y < S; y++) for (let x = 8; x < S - 8; x++) { sum += bits[y * S + x]; n++; }      // skip the warm-up rows and edges
+      pts.push([v, sum / n]);
+    }
+    pts.push([255, 0]);
+    let hi = 1;
+    for (const p of pts) { p[1] = Math.min(hi, p[1]); hi = p[1]; }                                          // keep it falling as gray rises
+    for (let v = 0, i = 1; v < 256; v++) {
+      while (i < pts.length - 1 && pts[i][0] < v) i++;
+      const a = pts[i - 1], b = pts[i];
+      lut[v] = a[1] + (b[1] - a[1]) * ((v - a[0]) / ((b[0] - a[0]) || 1));
+    }
+    ditherResp.set(type, lut);
+    return lut;
+  }
+  function compensateDotGain(g, k, type) {                     // k 0..1: how much of the correction to apply
+    if (type === 'threshold') return;                          // pure black/white: no tones to correct
+    const resp = ditherResponse(type), lut = new Float32Array(256);
+    for (let v = 0; v < 256; v++) {
+      const want = 1 - v / 255;                                // darkness the picture should print with
+      let lo = 0, hi = 255;                                    // gray whose dots print as `want` (printed darkness falls as gray rises)
+      for (let it = 0; it < 9; it++) { const mid = (lo + hi) / 2; if (printedDark(resp[Math.round(mid)]) > want) lo = mid; else hi = mid; }
+      lut[v] = (1 - k) * v + k * (lo + hi) / 2;
+    }
+    for (let i = 0; i < g.length; i++) g[i] = lut[Math.round(g[i])];
+  }
+
+  function applyLevels(g, o) {
+    let lut = null;
+    if (o.auto) {
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < g.length; i++) hist[Math.round(g[i])]++;
+      const pct = (p) => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= p * g.length) return v; } return 255; };
+      const lo = pct(0.01), hi = pct(0.99), span = Math.max(1, hi - lo);
+      const stretch = (v) => Math.min(255, Math.max(0, (v - lo) / span * 255));
+      const med = Math.min(235, Math.max(20, stretch(pct(0.5))));
+      const gamma = Math.min(2.2, Math.max(0.45, Math.log(128 / 255) / Math.log(med / 255)));
+      lut = new Float32Array(256);
+      for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(stretch(v) / 255, gamma);
+    }
+    const c = o.contrast, f = (259 * (c + 255)) / (255 * (259 - c)), b = o.brightness * 1.28;
+    for (let i = 0; i < g.length; i++) {
+      const v = lut ? lut[Math.round(g[i])] : g[i];
+      g[i] = Math.min(255, Math.max(0, f * (v - 128) + 128 + b));
+    }
+  }
+
+  // Unsharp mask: add back `k` times the difference between the picture and a small blur of it (about 3 dots), so detail a
+  // few dots wide, such as polka dots on fabric, gets enough contrast to show once dithered.
+  let sharpCache = null;
+  function getSharpened(base, k) {
+    const key = base.key + '|' + k;
+    if (sharpCache && sharpCache.key === key) return sharpCache.data;
+    const soft = smoothBlur(base.gray, base.w, base.h, 6), out = new Float32Array(base.gray.length);
+    for (let i = 0; i < out.length; i++) out[i] = Math.min(255, Math.max(0, base.gray[i] + k * (base.gray[i] - soft[i])));
+    sharpCache = { key, data: out };
+    return out;
+  }
+
+  function process() {
+    const o = opts(), base = getBase(o), { w, h } = base;
+    const { mask, amt } = buildMask(w, h, o);
+    const g = Float32Array.from(o.detail > 0 ? getSharpened(base, o.detail) : base.gray);
+    const used = new Set();
+    for (let i = 0; i < mask.length; i++) if (mask[i] === 1) used.add(amt[i]);
+    for (const a of used) {
+      const bl = getBlurred(base, o, a);
+      for (let i = 0; i < g.length; i++) if (mask[i] === 1 && amt[i] === a) g[i] = bl[i];
+    }
+    applyLevels(g, o);
+    if (o.gain > 0) compensateDotGain(g, o.gain, o.dither);
+    const bits = ditherGray(g, w, h, o.dither);
+    for (let i = 0; i < bits.length; i++) if (mask[i] === 2) bits[i] = 1;      // blackout is solid
+    return { bits, w, h, mask };
+  }
+
+  // 1-bit picture (1 = black dot) -> vw x vh luminance (0-255), each output pixel the area average of the dots it covers,
+  // darkened by the printer's dot gain so it looks like the print
+  function boxDownscale(bits, w, h, vw, vh) {
+    const sx = w / vw, sy = h / vh, tmp = new Float32Array(vw * h), out = new Uint8ClampedArray(vw * vh);
+    for (let x = 0; x < vw; x++) {
+      const a = x * sx, b = (x + 1) * sx, i0 = Math.floor(a), i1 = Math.min(w, Math.ceil(b));
+      for (let y = 0; y < h; y++) {
+        let sum = 0;
+        for (let i = i0; i < i1; i++) sum += bits[y * w + i] * (Math.min(b, i + 1) - Math.max(a, i));
+        tmp[y * vw + x] = sum / sx;
+      }
+    }
+    for (let y = 0; y < vh; y++) {
+      const a = y * sy, b = (y + 1) * sy, j0 = Math.floor(a), j1 = Math.min(h, Math.ceil(b));
+      for (let x = 0; x < vw; x++) {
+        let sum = 0;
+        for (let j = j0; j < j1; j++) sum += tmp[j * vw + x] * (Math.min(b, j + 1) - Math.max(a, j));
+        out[y * vw + x] = Math.round(255 * (1 - printedDark(Math.min(1, sum / sy))));   // as printed: dots spread, so mid-tones go darker
+      }
+    }
+    return out;
+  }
+
+  function render() {
+    if (!img) return;
+    labels();
+    result = process();
+    const { bits, w, h } = result;
+    size = { w, h };
+    const view = $('view'), ov = $('overlay'), box = $('canvasBox');
+    if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+    const zoom = $('zoom').value;       // 'fit' fills the window; otherwise real size (203 dpi dots at 96 CSS px/in) times the zoom
+    box.style.width = zoom === 'fit' ? '100%' : Math.round(w / 203 * 96 * parseFloat(zoom)) + 'px';
+    // When the picture is shown smaller than its dots, average the dots down to the screen pixels: sampling every other dot
+    // (nearest-neighbour) drops half of them and looks far harsher than the print. Bigger than 1:1 stays crisp.
+    const dw = Math.round(box.getBoundingClientRect().width * devicePixelRatio), down = dw > 0 && dw < w;
+    const vw = down ? dw : w, vh = down ? Math.max(1, Math.round(h * dw / w)) : h;
+    if (view.width !== vw || view.height !== vh) { view.width = vw; view.height = vh; }
+    view.style.imageRendering = down ? 'auto' : 'pixelated';
+    const lum = down ? boxDownscale(bits, w, h, vw, vh) : null;
+    const g = view.getContext('2d'), out = g.createImageData(vw, vh), d = out.data;
+    for (let i = 0; i < vw * vh; i++) { const v = down ? lum[i] : (bits[i] ? 0 : 255); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+    g.putImageData(out, 0, 0);
+    const rows = h + 2 * 8;
+    const turnNote = rot ? ` &middot; turned ${rot}° clockwise` : '';
+    const zoomNote = turnNote + ((crop.x0 > 0 || crop.y0 > 0 || crop.x1 < 1 || crop.y1 < 1) ? ` &middot; zoomed to ${Math.round(cropW() * 100)}% × ${Math.round(cropH() * 100)}% of the photo` + (base0Soft() ? ' <span style="color:var(--warn)">(bigger than the photo\'s own pixels, so it will look soft)</span>' : '') : '');
+    $('stats').innerHTML = `<b>${w}×${h}</b> dots${zoomNote} &middot; about <b>${Math.round(rows / 8)} mm</b> of paper, ${(w / 8).toFixed(0)} mm wide` + (rows > MAX_ROWS ? ' <span style="color:var(--warn)">— too long for one job, reduce the width</span>' : '');
+    $('undo').disabled = !strokes.length; $('redo').disabled = !redo.length; $('clearAll').disabled = !strokes.length;
+    updateCropUi();
+    drawOverlay();
+  }
+
+  // ---- overlay: grid, outlines, the stroke being drawn, the cursor ----
+  const TINT = { black: 'rgba(0,0,0,.55)', blur: 'rgba(40,110,255,.35)', erase: 'rgba(255,255,255,.55)' };
+  const EDGE = { black: '#e0245e', blur: '#2a6df4', erase: '#999' };
+  function drawOverlay() {
+    if (!img) return;
+    const ov = $('overlay'), g = ov.getContext('2d'), { w, h } = size, G = +$('cell').value;
+    g.clearRect(0, 0, w, h);
+    g.lineWidth = 1;
+    if ($('showGrid').checked) {
+      g.strokeStyle = 'rgba(224,36,94,.28)'; g.beginPath();
+      for (let x = G; x < w; x += G) { g.moveTo(x + .5, 0); g.lineTo(x + .5, h); }
+      for (let y = G; y < h; y += G) { g.moveTo(0, y + .5); g.lineTo(w, y + .5); }
+      g.stroke();
+    }
+    if ($('showBoxes').checked) {
+      for (const s of strokes) {
+        if (s.mode === 'erase') continue;
+        g.strokeStyle = EDGE[s.mode];
+        for (const r of s.rects) { const q = srcBoxToDots(...r); g.strokeRect(Math.round(q.x0) + .5, Math.round(q.y0) + .5, Math.round(q.x1 - q.x0) - 1, Math.round(q.y1 - q.y0) - 1); }
+      }
+    }
+    if (draft && draft.crop) {            // dim everything outside the area being picked
+      const [x0, y0, x1, y1] = cropDraftRect();
+      g.save(); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, w, h); g.clearRect(x0, y0, x1 - x0, y1 - y0);
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2); g.restore();
+    } else if (draft) {
+      g.fillStyle = TINT[draft.mode]; g.strokeStyle = EDGE[draft.mode];
+      for (const [x0, y0, x1, y1] of draftRects()) { g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeRect(x0 + .5, y0 + .5, x1 - x0 - 1, y1 - y0 - 1); }
+    } else if (hover && radio('shape') === 'brush' && !cropArmed) {
+      g.strokeStyle = EDGE[radio('mode')];
+      const [x0, y0, x1, y1] = brushRect(hover.x, hover.y);
+      g.strokeRect(x0 + .5, y0 + .5, x1 - x0 - 1, y1 - y0 - 1);
+    }
+  }
+
+  // ---- drawing ----
+  const clampPt = (p) => ({ x: Math.min(size.w - 1, Math.max(0, p.x)), y: Math.min(size.h - 1, Math.max(0, p.y)) });
+  function brushRect(px, py) {
+    const G = +$('cell').value, n = +$('brushN').value, { w, h } = size;
+    const cx = Math.floor(px / G) - Math.floor((n - 1) / 2), cy = Math.floor(py / G) - Math.floor((n - 1) / 2);
+    return [Math.max(0, cx * G), Math.max(0, cy * G), Math.min(w, (cx + n) * G), Math.min(h, (cy + n) * G)];
+  }
+  function snapRect(a, b, full) {
+    const G = +$('cell').value, { w, h } = size;
+    let x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x) + 1, y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y) + 1;
+    if ($('snap').checked) {
+      x0 = Math.floor(x0 / G) * G; y0 = Math.floor(y0 / G) * G;
+      x1 = Math.min(w, Math.ceil(x1 / G) * G); y1 = Math.min(h, Math.ceil(y1 / G) * G);
+    }
+    return full ? [0, y0, w, y1] : [x0, y0, x1, y1];
+  }
+  function cropDraftRect() {
+    const a = draft.a, b = draft.b;
+    return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x) + 1, Math.max(a.y, b.y) + 1];
+  }
+  function draftRects() {
+    if (draft.shape === 'brush') return [...draft.cells].map((k) => k.split(',').map(Number));
+    return [snapRect(draft.a, draft.b, draft.shape === 'band')];
+  }
+  function brushTo(p) {
+    const last = draft.b;
+    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / (+$('cell').value / 2)));
+    for (let i = 1; i <= steps; i++) {
+      const x = last.x + (p.x - last.x) * i / steps, y = last.y + (p.y - last.y) * i / steps;
+      draft.cells.add(brushRect(x, y).join(','));
+    }
+    draft.b = p;
+  }
+  function pointer(e) {
+    const r = $('overlay').getBoundingClientRect();
+    return clampPt({ x: Math.floor((e.clientX - r.left) / r.width * size.w), y: Math.floor((e.clientY - r.top) / r.height * size.h) });
+  }
+  const ov = $('overlay');
+  ov.addEventListener('pointerdown', (e) => {
+    if (!img || e.button !== 0) return;
+    ov.setPointerCapture(e.pointerId);
+    const p = pointer(e), shape = radio('shape');
+    if (cropArmed) { draft = { crop: true, a: p, b: p }; drawOverlay(); return; }
+    draft = { mode: radio('mode'), shape, cells: shape === 'brush' ? new Set([brushRect(p.x, p.y).join(',')]) : null, a: p, b: p };
+    drawOverlay();
+  });
+  ov.addEventListener('pointermove', (e) => {
+    if (!img) return;
+    const p = pointer(e);
+    hover = p;
+    if (draft) { draft.crop || draft.shape !== 'brush' ? (draft.b = p) : brushTo(p); }
+    drawOverlay();
+  });
+  ov.addEventListener('pointerleave', () => { hover = null; if (!draft) drawOverlay(); });
+  const finish = () => {
+    if (!draft) return;
+    if (draft.crop) { const r = cropDraftRect(); draft = null; applyCrop(r); return; }
+    const rects = draftRects(), mode = draft.mode;
+    draft = null;
+    commit(mode, rects);
+  };
+  ov.addEventListener('pointerup', finish);
+  ov.addEventListener('pointercancel', () => { draft = null; drawOverlay(); });
+
+  function commit(mode, dotRects, kind = 'hand') {
+    if (!dotRects.length) return;
+    strokes.push({ mode, kind, rects: dotRects.map(([x0, y0, x1, y1]) => dotsToSrcRect(x0, y0, x1, y1)) });
+    redo = [];
+    render();
+  }
+
+  $('undo').onclick = () => { if (strokes.length) { redo.push(strokes.pop()); render(); } };
+  $('redo').onclick = () => { if (redo.length) { strokes.push(redo.pop()); render(); } };
+  $('clearAll').onclick = () => { if (strokes.length && confirm('Remove all censoring?')) { strokes = []; redo = []; render(); } };
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.target.matches('input[type=number]')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); (e.shiftKey ? $('redo') : $('undo')).click(); }
+    else if (k === 'y') { e.preventDefault(); $('redo').click(); }
+  });
+
+  // ---- crop & zoom ----
+  const base0Soft = () => baseCache && baseCache.srcW < baseCache.w;       // more dots than photo pixels
+  function setCropArmed(on) {
+    cropArmed = on; draft = null;
+    $('cropArm').classList.toggle('armed', on);
+    $('cropArm').textContent = on ? 'Drag on the picture… (Esc cancels)' : 'Zoom to an area';
+    $('overlay').classList.toggle('crop', on);
+    drawOverlay();
+  }
+  function updateCropUi() {
+    const zoomed = cropStack.length > 0;
+    $('cropOut').disabled = !zoomed; $('cropAll').disabled = !zoomed;
+    $('rotInfo').textContent = rot ? `turned ${rot}°` : '';
+  }
+  function applyCrop([x0, y0, x1, y1]) {
+    setCropArmed(false);
+    if (x1 - x0 < 24 || y1 - y0 < 24) return setStatus('That area is too small to zoom into. Drag a bigger box.', 'error');
+    cropStack.push({ ...crop });
+    const [nx0, ny0, nx1, ny1] = dotsToSrcRect(x0, y0, x1, y1);        // worked out from the picture as it was shown
+    crop = { x0: nx0, y0: ny0, x1: nx1, y1: ny1 };
+    render();
+    setStatus(`Zoomed in. Censoring stays on the same parts of the photo.`, 'ok');
+  }
+  function turn(by) { rot = (rot + by + 360) % 360; setCropArmed(false); render(); setStatus(rot ? `Turned ${rot}° clockwise. Crop and censoring turned with it.` : 'Back to the original way up.', 'ok'); }
+  $('rotL').onclick = () => turn(-90);
+  $('rotR').onclick = () => turn(90);
+  $('cropArm').onclick = () => setCropArmed(!cropArmed);
+  $('cropOut').onclick = () => { if (cropStack.length) { crop = cropStack.pop(); render(); } };
+  $('cropAll').onclick = () => { if (cropStack.length) { crop = { x0: 0, y0: 0, x1: 1, y1: 1 }; cropStack = []; render(); } };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cropArmed) setCropArmed(false); });
+
+  // ---- reset ----
+  $('resetAll').onclick = () => {
+    if (!confirm('Put every setting back to its default? Your photo, crop and censoring stay.')) return;
+    for (const [k, v] of Object.entries(DEFAULTS)) { const el = $(k); el.type === 'checkbox' ? (el.checked = v) : (el.value = v); }
+    document.querySelector('input[name=mode][value=black]').checked = true;
+    document.querySelector('input[name=shape][value=brush]').checked = true;
+    save(); labels();
+    if (img) render(); else setStatus('Settings reset.');
+    if (img) setStatus('Settings reset to defaults.', 'ok');
+  };
+
+  // ---- find text / faces ----
+  // box {x0,y0,x1,y1} in dots -> padded, clipped to the picture and (if snapping) grown out to whole grid blocks
+  function padSnap(b, pad) {
+    const { w, h } = size, G = +$('cell').value;
+    let x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(w, b.x1 + pad), y1 = Math.min(h, b.y1 + pad);
+    if ($('snap').checked) { x0 = Math.floor(x0 / G) * G; y0 = Math.floor(y0 / G) * G; x1 = Math.min(w, Math.ceil(x1 / G) * G); y1 = Math.min(h, Math.ceil(y1 / G) * G); }
+    return [x0, y0, x1, y1];
+  }
+  const autoMode = () => (radio('mode') === 'erase' ? 'black' : radio('mode'));
+  async function sourcePng() {
+    const s = Math.min(1, 3000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  $('findText').onclick = async () => {
+    if (!img) return;
+    const btn = $('findText'); btn.disabled = true; setStatus('Reading text…');
+    try {
+      const r = await fetch('/api/detect-text', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: await sourcePng() });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Text detection failed');
+      const pad = +$('textPad').value;
+      let boxes = j.words.filter((b) => b.conf >= +$('textConf').value && /[\p{L}\p{N}]/u.test(b.text)).map((b) => ({ ...srcBoxToDots(b.x, b.y, b.x + b.w, b.y + b.h), line: b.line })).filter(onPicture);
+      if ($('textGroup').value === 'line') {
+        const byLine = new Map();
+        for (const b of boxes) {
+          const m = byLine.get(b.line);
+          if (m) { m.x0 = Math.min(m.x0, b.x0); m.y0 = Math.min(m.y0, b.y0); m.x1 = Math.max(m.x1, b.x1); m.y1 = Math.max(m.y1, b.y1); } else byLine.set(b.line, { ...b });
+        }
+        boxes = [...byLine.values()];
+      }
+      const rects = boxes.map((b) => padSnap(b, pad));
+      if (!rects.length) setStatus('No text found.');
+      else { commit(autoMode(), rects, 'text'); setStatus(`Censored ${rects.length} text ${rects.length === 1 ? 'box' : 'boxes'}. Undo or Erase to adjust.`, 'ok'); }
+    } catch (e) { setStatus(e.message, 'error'); }
+    btn.disabled = false;
+  };
+
+  // BlazeFace (short range) only sees faces that fill a good part of its 128px input, so run it on the whole picture
+  // and on overlapping tiles (halves, then thirds), then drop duplicate boxes.
+  let faceDetector = null;
+  async function getFaceDetector() {
+    if (faceDetector) return faceDetector;
+    const { FilesetResolver, FaceDetector } = await import('./vendor/mediapipe/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
+    return (faceDetector = await FaceDetector.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: './vendor/mediapipe/blaze_face_short_range.tflite', delegate: 'CPU' },
+      runningMode: 'IMAGE', minDetectionConfidence: 0.3,
+    }));
+  }
+  function iou(a, b) {
+    const iw = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), ih = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    if (iw <= 0 || ih <= 0) return 0;
+    const inter = iw * ih;
+    return inter / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - inter);
+  }
+  async function detectFaces(minScore) {
+    const det = await getFaceDetector(), W = img.naturalWidth, H = img.naturalHeight, found = [];
+    for (const n of [1, 2, 3]) {
+      const tw = W / n, th = H / n;
+      const cols = n === 1 ? 1 : 2 * n - 1;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < cols; j++) {
+        const sx = n === 1 ? 0 : Math.round(i * tw / 2), sy = n === 1 ? 0 : Math.round(j * th / 2);
+        const cw = Math.min(Math.round(tw), W - sx), ch = Math.min(Math.round(th), H - sy);
+        const scale = Math.min(1, 1024 / Math.max(cw, ch)) , c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(cw * scale)); c.height = Math.max(1, Math.round(ch * scale));
+        c.getContext('2d').drawImage(img, sx, sy, cw, ch, 0, 0, c.width, c.height);
+        for (const d of det.detect(c).detections) {
+          const bb = d.boundingBox, score = d.categories[0].score;
+          if (score < minScore) continue;
+          found.push({ x0: sx + bb.originX / scale, y0: sy + bb.originY / scale, x1: sx + (bb.originX + bb.width) / scale, y1: sy + (bb.originY + bb.height) / scale, score });
+        }
+      }
+    }
+    found.sort((a, b) => b.score - a.score);
+    const kept = [];
+    for (const f of found) if (!kept.some((k) => iou(k, f) > 0.3)) kept.push(f);
+    return kept.map((k) => ({ x0: k.x0 / W, y0: k.y0 / H, x1: k.x1 / W, y1: k.y1 / H, score: k.score }));
+  }
+  $('findFaces').onclick = async () => {
+    if (!img) return;
+    const btn = $('findFaces'); btn.disabled = true; setStatus('Looking for faces…');
+    try {
+      const pct = +$('facePad').value / 100;
+      const rects = (await detectFaces(+$('faceConf').value / 100)).map((f) => srcBoxToDots(f.x0, f.y0, f.x1, f.y1)).filter(onPicture).map((b) =>
+        padSnap(b, Math.max(b.x1 - b.x0, b.y1 - b.y0) * pct / 2));
+      if (!rects.length) setStatus('No faces found.');
+      else { commit(autoMode(), rects, 'face'); setStatus(`Censored ${rects.length} ${rects.length === 1 ? 'face' : 'faces'}. Check for any that were missed.`, 'ok'); }
+    } catch (e) { setStatus('Face detection failed: ' + e.message, 'error'); }
+    btn.disabled = false;
+  };
+
+  // ---- body regions from pose ----
+  // BlazePose gives shoulder / hip / knee points; boxes around chest and hips are built from them. It is a single-person
+  // model, so, like faces, it runs on the whole picture and on overlapping tiles.
+  let poseModel = null;
+  async function getPoseModel() {
+    if (poseModel) return poseModel;
+    const { FilesetResolver, PoseLandmarker } = await import('./vendor/mediapipe/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
+    return (poseModel = await PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: './vendor/mediapipe/pose_landmarker_lite.task', delegate: 'CPU' },
+      runningMode: 'IMAGE', numPoses: 4, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4,
+    }));
+  }
+  const V = { add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }), sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }), mul: (a, k) => ({ x: a.x * k, y: a.y * k }),
+              mid: (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), len: (a) => Math.hypot(a.x, a.y) };
+  // lm: 33 landmarks in picture dots (x, y, visibility). Returns [{ kind, box }] in dots.
+  function bodyRegions(lm, want, padPct) {
+    const ok = (i) => lm[i].visibility >= 0.5;
+    if (!ok(11) || !ok(12)) return [];
+    const sL = lm[11], sR = lm[12], sMid = V.mid(sL, sR), sW = V.len(V.sub(sL, sR));
+    if (sW < 4) return [];
+    const hipsOk = ok(23) && ok(24);
+    let torso;                                                   // shoulders -> hips
+    if (hipsOk) torso = V.sub(V.mid(lm[23], lm[24]), sMid);
+    else { const d = V.sub(sR, sL), perp = { x: -d.y, y: d.x }; torso = V.mul(perp, (perp.y < 0 ? -1 : 1) * 1.6); }   // no hips in frame: assume the torso hangs "down"
+    const tl = V.len(torso), dir = V.mul(torso, 1 / tl), margin = Math.max(sW, tl * 0.35) * padPct / 100, out = [];   // in profile the shoulders overlap, so size the margin from the torso too
+    const box = (pts) => ({ x0: Math.min(...pts.map((p) => p.x)) - margin, y0: Math.min(...pts.map((p) => p.y)) - margin,
+                            x1: Math.max(...pts.map((p) => p.x)) + margin, y1: Math.max(...pts.map((p) => p.y)) + margin });
+    const chestPts = [sL, sR, V.add(sL, V.mul(torso, 0.6)), V.add(sR, V.mul(torso, 0.6))], hipsPts = [];
+    if (hipsOk) for (const [h, k] of [[23, 25], [24, 26]]) {
+      hipsPts.push(V.sub(lm[h], V.mul(torso, 0.15)));
+      hipsPts.push(ok(k) ? V.add(lm[h], V.mul(V.sub(lm[k], lm[h]), 0.7)) : V.add(lm[h], V.mul(dir, tl * 0.8)));
+    }
+    if (want.chest && want.hips && want.join && hipsOk) out.push({ kind: 'torso', box: box([...chestPts, ...hipsPts]) });   // one box, no gap at the waist
+    else {
+      if (want.chest) out.push({ kind: 'chest', box: box(chestPts) });
+      if (want.hips && hipsOk) out.push({ kind: 'hips', box: box(hipsPts) });
+    }
+    return out;
+  }
+  // One pose per person. Candidates come from crops round each detected face (the best input for this model) and from
+  // the whole picture. A pose is kept only if its shoulders are a believable width for the face above it (0.8-5 face
+  // widths); a pose with no face nearby is kept only when it came from the whole picture. Then duplicates of the
+  // same person are dropped, preferring face-matched poses.
+  async function detectBodyRegions(want, padPct) {
+    const model = await getPoseModel(), W = img.naturalWidth, H = img.naturalHeight;
+    const faces = (await detectFaces(0.4)).map((f) => ({ cx: (f.x0 + f.x1) / 2 * W, cy: (f.y0 + f.y1) / 2 * H, w: (f.x1 - f.x0) * W, h: (f.y1 - f.y0) * H, x0: f.x0 * W, y0: f.y0 * H }));
+    const crops = faces.map((f) => { const sx = Math.max(0, Math.round(f.cx - f.w * 2.5)), sy = Math.max(0, Math.round(f.y0 - f.h * 0.7));
+      return [sx, sy, Math.min(W - sx, Math.round(f.w * 5)), Math.min(H - sy, Math.round(f.h * 7)), 'face']; });
+    const cands = [];
+    for (const [sx, sy, cw, ch, src] of [...crops, [0, 0, W, H, 'whole']]) {
+      const scale = Math.min(1, 1024 / Math.max(cw, ch)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(cw * scale)); c.height = Math.max(1, Math.round(ch * scale));
+      c.getContext('2d').drawImage(img, sx, sy, cw, ch, 0, 0, c.width, c.height);
+      for (const pose of model.detect(c).landmarks) {
+        const lm = pose.map((p) => ({ x: sx + p.x * cw, y: sy + p.y * ch, visibility: p.visibility }));
+        if (lm[11].visibility < 0.5 || lm[12].visibility < 0.5) continue;
+        const mid = V.mid(lm[11], lm[12]), sW = V.len(V.sub(lm[11], lm[12]));
+        const face = faces.find((f) => Math.abs(f.cx - mid.x) < 1.5 * sW && f.cy < mid.y && mid.y - f.cy < 3 * sW);
+        if (face ? (sW < 0.8 * face.w || sW > 5 * face.w) : src !== 'whole') continue;
+        cands.push({ lm, mid, sW, matched: !!face });
+      }
+    }
+    cands.sort((a, b) => b.matched - a.matched);                 // stable: face crops stay ahead of the whole-picture pass
+    const people = [];
+    for (const c of cands) if (!people.some((q) => V.len(V.sub(q.mid, c.mid)) < 0.7 * Math.max(q.sW, c.sW))) people.push(c);
+    return people.flatMap((q) => bodyRegions(q.lm, want, padPct).map((r) => ({ kind: r.kind, x0: r.box.x0 / W, y0: r.box.y0 / H, x1: r.box.x1 / W, y1: r.box.y1 / H })));
+  }
+  $('findPose').onclick = async () => {
+    if (!img) return;
+    const want = { chest: $('poseChest').checked, hips: $('poseHips').checked, join: $('poseJoin').checked };
+    if (!want.chest && !want.hips) return setStatus('Tick Chest or Hips first.', 'error');
+    const btn = $('findPose'); btn.disabled = true; setStatus('Finding bodies…');
+    try {
+      const rects = (await detectBodyRegions(want, +$('posePad').value)).map((f) => srcBoxToDots(f.x0, f.y0, f.x1, f.y1)).filter(onPicture).map((b) => padSnap(b, 0));
+      if (!rects.length) setStatus('No bodies found.');
+      else { commit(autoMode(), rects, 'body'); setStatus(`Boxed ${rects.length} body ${rects.length === 1 ? 'region' : 'regions'}. Erase or Undo the ones you don't want.`, 'ok'); }
+    } catch (e) { setStatus('Body detection failed: ' + e.message, 'error'); }
+    btn.disabled = false;
+  };
+
+  // ---- printing ----
+  function printCanvas() {
+    const { bits, w, h } = result, o = opts();
+    const x0 = o.align === 'left' ? 0 : o.align === 'right' ? DOTS - w : Math.floor((DOTS - w) / 2);
+    const c = document.createElement('canvas'); c.width = DOTS; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, h);
+    const out = g.getImageData(0, 0, DOTS, h), d = out.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) { const i = (y * DOTS + x0 + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; }
+    g.putImageData(out, 0, 0);
+    return c;
+  }
+  $('print').onclick = async () => {
+    if (!result) return;
+    const full = printCanvas();
+    if (full.height + 16 > MAX_ROWS) return setStatus('Too long for one job — reduce the width.', 'error');
+    const lines = [];
+    for (let y = 0; y < full.height; y += SLICE_ROWS) {
+      const rows = Math.min(SLICE_ROWS, full.height - y), c = document.createElement('canvas');
+      c.width = DOTS; c.height = rows;
+      c.getContext('2d').drawImage(full, 0, y, DOTS, rows, 0, 0, DOTS, rows);
+      lines.push({ raster: canvasToRaster(c), rows });
+    }
+    const body = JSON.stringify({ font: 'A', size: 1, pages: [{ lines, footer: null, rows: null }] });
+    if (body.length > 11_500_000) return setStatus('Too much data for one print job.', 'error');
+    $('print').disabled = true; setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const j = await r.json();
+      r.ok ? setStatus('Printed.', 'ok') : setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    $('print').disabled = false;
+    refreshPrinter();
+  };
+
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  // controls: image-affecting ones re-render, tool ones just redraw the overlay
+  const REDRAW = ['cell', 'brushN', 'showGrid', 'showBoxes'];
+  document.addEventListener('input', (e) => { save(); labels(); REDRAW.includes(e.target.id) ? drawOverlay() : render(); });
+  document.addEventListener('change', (e) => { save(); if (e.target.name === 'mode' || e.target.name === 'shape') drawOverlay(); else if (!REDRAW.includes(e.target.id)) render(); });
+  let resizeTimer; window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+  labels();
+  refreshPrinter();
+  </script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Specimen Printer</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], input[type=text], textarea { font: inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 6px 12px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .wrap { display: grid; grid-template-columns: minmax(320px, 480px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1100px; margin: 0 auto; align-items: start; }
+    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row input[type=number] { width: 78px; }
+    .row input[type=range] { width: 150px; }
+    input[type=text], textarea, select.wide { width: 100%; }
+    textarea { min-height: 150px; resize: vertical; }
+    .stats { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+    .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+    #preview { display: flex; flex-direction: column; align-items: center; gap: 10px; position: sticky; top: 70px; }
+    #preview canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); image-rendering: pixelated; }
+    .cap { color: var(--muted); font-size: 13px; text-align: center; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Specimen Printer</h1>
+    <span class="chip" id="printer">Checking printer…</span>
+    <span id="status"></span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Typeface</legend>
+        <select id="font" class="wide"></select>
+        <div class="row">
+          <button id="prevFont" title="Previous font (←)">&larr;</button>
+          <button id="nextFont" title="Next font (→)">&rarr;</button>
+          <button id="randFont">Random font</button>
+        </div>
+        <p class="hint">Fonts come from <a href="https://github.com/AHeathNE/TippityType" target="_blank">github.com/AHeathNE/TippityType</a> (saved in <code>fonts/</code>).</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Names</legend>
+        <div class="row"><label style="width:100%">Foundry <input type="text" id="foundry"></label></div>
+        <div class="row"><label style="width:100%">Font title <input type="text" id="fontName"></label></div>
+        <p class="hint">The font title follows the selected font; edit it to override.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>QR code</legend>
+        <div class="row"><label style="width:100%">Link <input type="text" id="url"></label></div>
+        <p class="hint">Use <code>{file}</code> for the font's file name (e.g. <code>Bubs.otf</code>) and <code>{name}</code> for its title.
+          Default is the whole collection; a repo file link such as <code>https://github.com/AHeathNE/TippityType/blob/main/{file}</code> goes straight to the font.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Specimen text (Moby-Dick)</legend>
+        <textarea id="phrases"></textarea>
+        <p class="hint">One phrase per line. Each print picks some at random; the first is set biggest.</p>
+        <div class="row">
+          <label>Phrases <input type="number" id="count" min="1" max="4"></label>
+          <label>Size <input type="range" id="base" min="36" max="110"></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="glyph"> Big “Aa Gg Rr”</label>
+          <label><input type="checkbox" id="alphabet"> Alphabet</label>
+        </div>
+        <div class="row">
+          <button id="shuffle" title="Space">Shuffle phrases</button>
+          <label><input type="checkbox" id="lock"> Keep these phrases</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Print</legend>
+        <div class="row">
+          <label>Copies <input type="number" id="copies" min="1" max="50"></label>
+          <label>Blank before cut <input type="number" id="tail" min="0" max="30"> mm</label>
+        </div>
+        <div id="darkness"></div>
+      </fieldset>
+    </div>
+
+    <div id="preview">
+      <canvas id="canvas"></canvas>
+      <div class="cap"><span id="cap"></span><span id="est"></span></div>
+      <div class="actions">
+        <button class="primary" id="print">Print</button>
+        <button id="save">Save PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/darkness.js"></script>
+  <script src="qrcode.js"></script>
+  <script src="specimen.js"></script>
+  <script>
+  const MOBY = [
+    'Call me Ishmael.',
+    'It is not down on any map; true places never are.',
+    'I know not all that may be coming, but be it what it will, I’ll go to it laughing.',
+    'Better to sleep with a sober cannibal than a drunken Christian.',
+    'From hell’s heart I stab at thee; for hate’s sake I spit my last breath at thee.',
+    'To produce a mighty book, you must choose a mighty theme.',
+    'There is a wisdom that is woe; but there is a woe that is madness.',
+    'Surely all this is not without meaning.',
+    'I try all things, I achieve what I can.',
+    'It is a way I have of driving off the spleen and regulating the circulation.',
+    'And I only am escaped alone to tell thee.',
+    'All visible objects, man, are but as pasteboard masks.',
+    'Towards thee I roll, thou all-destroying but unconquering whale.',
+    'Take almost any path you please, and ten to one it carries you down in a dale.',
+  ];
+  const KEY = 'specimen-printer-v1';
+  const DEFAULTS = {
+    font: '', foundry: 'Tippity Type', fontName: '', nameEdited: false,
+    url: 'https://github.com/AHeathNE/TippityType', phrases: MOBY.join('\n'),
+    count: 2, base: 72, glyph: true, alphabet: true, lock: false, copies: 1, tail: 9, seed: 1,
+  };
+  let S = Object.assign({}, DEFAULTS);
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const $ = id => document.getElementById(id);
+
+  const darkness = mountDarkness($('darkness'));
+  darkness.onChange(() => showEstimate());
+  $('darkness').querySelector('.darkness-bold').closest('label').hidden = true;   // bold is for the printer's own text; this slip is an image
+
+  let FONTS = [], cur = null, busy = false;
+  const loaded = new Map();
+
+  // Which code points a font actually has, read from its cmap table (formats 0, 4, 6 and 12).
+  function readCmap(buf) {
+    const v = new DataView(buf), set = new Set();
+    const tag = o => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+    let base = 0;
+    if (tag(0) === 'ttcf') base = v.getUint32(12);
+    const n = v.getUint16(base + 4);
+    let cmap = 0;
+    for (let i = 0; i < n; i++) if (tag(base + 12 + i * 16) === 'cmap') cmap = v.getUint32(base + 12 + i * 16 + 8);
+    if (!cmap) return null;
+    const seen = new Set();
+    for (let i = 0, cnt = v.getUint16(cmap + 2); i < cnt; i++) {
+      const t = cmap + v.getUint32(cmap + 4 + i * 8 + 4);
+      if (seen.has(t)) continue; seen.add(t);
+      const fmt = v.getUint16(t);
+      if (fmt === 0) { for (let c = 0; c < 256; c++) if (v.getUint8(t + 6 + c)) set.add(c); }
+      else if (fmt === 6) {
+        const first = v.getUint16(t + 6), cnt2 = v.getUint16(t + 8);
+        for (let c = 0; c < cnt2; c++) if (v.getUint16(t + 10 + c * 2)) set.add(first + c);
+      } else if (fmt === 4) {
+        const sc = v.getUint16(t + 6) / 2, endO = t + 14, startO = endO + sc * 2 + 2, deltaO = startO + sc * 2, rangeO = deltaO + sc * 2;
+        for (let s = 0; s < sc; s++) {
+          const end = v.getUint16(endO + s * 2), start = v.getUint16(startO + s * 2), delta = v.getInt16(deltaO + s * 2), ro = v.getUint16(rangeO + s * 2);
+          for (let c = start; c <= end && c < 0xFFFF; c++) {
+            let g = ro ? v.getUint16(rangeO + s * 2 + ro + (c - start) * 2) : c;
+            if (ro && g) g += delta;
+            if (ro ? (g & 0xFFFF) : ((g + delta) & 0xFFFF)) set.add(c);
+          }
+        }
+      } else if (fmt === 12) {
+        for (let g = 0, ng = v.getUint32(t + 12); g < ng; g++) {
+          const o = t + 16 + g * 12, a = v.getUint32(o), b = v.getUint32(o + 4);
+          if (v.getUint32(o + 8) > 0 || a < b) for (let c = a; c <= b && c - a < 70000; c++) set.add(c);
+        }
+      }
+    }
+    set.delete(0);
+    return set;
+  }
+
+  const cmaps = new Map();
+  function loadFont(f) {
+    if (!loaded.has(f.family)) {
+      loaded.set(f.family, (async () => {
+        try {
+          const buf = await (await fetch(`fonts/${encodeURIComponent(f.file)}`)).arrayBuffer();
+          try { cmaps.set(f.family, readCmap(buf)); } catch (e) { cmaps.set(f.family, null); }
+          const face = await new FontFace(f.family, buf).load();
+          document.fonts.add(face);
+          return true;
+        } catch (e) { return false; }
+      })());
+    }
+    return loaded.get(f.family);
+  }
+
+  function setStatus(t, kind = '') { $('status').textContent = t; $('status').dataset.kind = kind; }
+
+  function linkFor(f) {
+    return S.url.replace(/\{file\}/g, encodeURIComponent(f.file)).replace(/\{name\}/g, encodeURIComponent(f.name));
+  }
+
+  function showEstimate() {
+    if (!cur) return;
+    const mm = (cur.rows + Math.round(S.tail * SpecimenEngine.DPM)) / SpecimenEngine.DPM;
+    const sec = estimateSeconds({ photoMm: mm, cuts: 1 }, darkness.get().speed);
+    $('est').textContent = ` \u00b7 ${formatDuration(sec)} to print`;
+  }
+
+  async function render() {
+    const f = FONTS.find(x => x.file === S.font);
+    if (!f) return;
+    const ok = await loadFont(f);
+    if (S.font !== f.file) return;                                  // user moved on while it loaded
+    const phrases = S.phrases.split('\n').map(s => s.trim()).filter(Boolean);
+    if (!phrases.length || !S.url.trim()) return;
+    cur = SpecimenEngine.layoutSpecimen({
+      family: f.family, fontName: S.nameEdited ? S.fontName : f.name, foundry: S.foundry || ' ',
+      url: linkFor(f), phrases, count: Math.min(4, Math.max(1, S.count | 0)), base: S.base,
+      showGlyph: S.glyph, alphabet: S.alphabet,
+      has: cmaps.get(f.family) ? cp => cmaps.get(f.family).has(cp) : null,
+    }, S.seed);
+    const cv = $('canvas');
+    cv.width = cur.canvas.width; cv.height = cur.canvas.height;
+    cv.getContext('2d').drawImage(cur.canvas, 0, 0);
+    cv.style.width = Math.round(cur.canvas.width / 2) + 'px';
+    const tail = Math.round(S.tail * SpecimenEngine.DPM);
+    const mm = (cur.rows + tail) / SpecimenEngine.DPM;
+    $('cap').textContent = `${f.file} · ${mm.toFixed(0)} mm of paper · seed ${S.seed}` + (ok ? '' : ' · font failed to load, using fallback');
+    showEstimate();
+    $('print').disabled = busy || cur.rows + tail > 2400;
+    if (cur.rows + tail > 2400) $('cap').textContent += ' · too long (300 mm max): lower phrases or size';
+  }
+
+  function reseed() { S.seed = (Math.random() * 1e9) | 0; }
+
+  function syncForm() {
+    $('foundry').value = S.foundry; $('url').value = S.url; $('phrases').value = S.phrases;
+    $('count').value = S.count; $('base').value = S.base; $('glyph').checked = S.glyph;
+    $('alphabet').checked = S.alphabet; $('lock').checked = S.lock; $('copies').value = S.copies; $('tail').value = S.tail;
+    const f = FONTS.find(x => x.file === S.font);
+    $('font').value = S.font;
+    $('fontName').value = S.nameEdited ? S.fontName : (f ? f.name : '');
+  }
+
+  function pickFont(file) {
+    S.font = file; S.nameEdited = false;
+    if (!S.lock) reseed();
+    syncForm(); save(); render();
+  }
+  const step = d => pickFont(FONTS[(FONTS.findIndex(f => f.file === S.font) + d + FONTS.length) % FONTS.length].file);
+
+  $('font').addEventListener('change', e => pickFont(e.target.value));
+  $('prevFont').addEventListener('click', () => step(-1));
+  $('nextFont').addEventListener('click', () => step(1));
+  $('randFont').addEventListener('click', () => pickFont(FONTS[Math.floor(Math.random() * FONTS.length)].file));
+  $('shuffle').addEventListener('click', () => { reseed(); save(); render(); });
+  document.addEventListener('keydown', e => {
+    if (/input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); reseed(); save(); render(); }
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  });
+
+  for (const [id, key, kind] of [['foundry', 'foundry', 's'], ['url', 'url', 's'], ['phrases', 'phrases', 's'], ['count', 'count', 'n'],
+      ['base', 'base', 'n'], ['copies', 'copies', 'n'], ['tail', 'tail', 'n'], ['glyph', 'glyph', 'b'], ['alphabet', 'alphabet', 'b'], ['lock', 'lock', 'b']]) {
+    $(id).addEventListener('input', e => {
+      S[key] = kind === 'b' ? e.target.checked : kind === 'n' ? (+e.target.value || 0) : e.target.value;
+      save(); render();
+    });
+  }
+  $('fontName').addEventListener('input', e => { S.fontName = e.target.value; S.nameEdited = true; save(); render(); });
+
+  $('save').addEventListener('click', () => {
+    if (!cur) return;
+    const a = document.createElement('a');
+    a.href = cur.canvas.toDataURL('image/png'); a.download = `specimen-${S.font.replace(/\.otf$/, '')}.png`; a.click();
+  });
+
+  async function refreshPrinterStatus() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found ? (st.writable ? 'Printer ready' : 'Printer: no permission') : 'Printer not found';
+      chip.title = st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch (e) {
+      chip.textContent = 'Print server offline';
+      chip.title = 'Run server.py (see README)';
+      chip.dataset.kind = 'warn';
+    }
+  }
+
+  function toBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function printRun() {
+    if (busy || !cur) return;
+    busy = true; $('print').disabled = true;
+    const total = Math.max(1, Math.min(50, S.copies | 0));
+    try {
+      for (let n = 1; n <= total; n++) {
+        if (n > 1 && !S.lock) { reseed(); await render(); }
+        setStatus(total > 1 ? `Printing ${n} of ${total}…` : 'Sending to printer…');
+        const r = SpecimenEngine.toRaster(cur.canvas, Math.round(S.tail * SpecimenEngine.DPM));
+        const res = await fetch('/api/print', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: r.width, height: r.height, data: toBase64(r.bytes), speed: darkness.get().speed }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      }
+      setStatus(total > 1 ? `Printed ${total} slips.` : 'Printed.', 'ok');
+      if (!S.lock) { reseed(); save(); }
+      setTimeout(() => { if ($('status').dataset.kind === 'ok') setStatus(''); }, 4000);
+    } catch (e) {
+      setStatus(`Not printed: ${e.message}`, 'error');
+    } finally {
+      busy = false;
+      render();
+      refreshPrinterStatus();
+    }
+  }
+  $('print').addEventListener('click', printRun);
+
+  (async function init() {
+    FONTS = await (await fetch('fonts.json')).json();
+    $('font').innerHTML = FONTS.map(f => `<option value="${f.file}">${f.name}</option>`).join('');
+    if (!FONTS.some(f => f.file === S.font)) S.font = FONTS[0].file;
+    syncForm();
+    render();
+    refreshPrinterStatus();
+    setInterval(refreshPrinterStatus, 10000);
+  })();
+  </script>
+</body>
+</html>

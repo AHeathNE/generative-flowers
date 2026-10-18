@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Degrade printer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@400;700&family=Inter:wght@400;700&family=Lora:wght@400;700&family=Playfair+Display:wght@400;700&family=Space+Mono:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <style>
+    :root { --paper: #fbf6f1; --ink: #1b1b1b; --muted: #7a726b; --red: #e10a1e; --card: #fff; --line: #eadfd6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+    header a { color: var(--muted); text-decoration: none; }
+    h1 { font: normal 20px Georgia, serif; margin: 0; flex: 1; }
+    .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #eee; }
+    .chip[data-kind=ok] { background: #dff3df; } .chip[data-kind=warn] { background: #fde2d3; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+    @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+    fieldset, details { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin: 0 0 12px; padding: 10px 14px 12px; }
+    legend, summary { font-weight: 600; padding: 0 6px; }
+    summary { cursor: pointer; padding: 0; margin: 0 0 4px; }
+    label { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+    label.wide { grid-template-columns: 110px 1fr; }
+    label.chk { grid-template-columns: auto 1fr; }
+    input[type=text], input[type=number], select, textarea { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    textarea { resize: vertical; min-height: 54px; }
+    input[type=range] { width: 100%; }
+    .val { min-width: 48px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg button { flex: 1; }
+    button { font: inherit; padding: 5px 12px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; padding: 9px 16px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .main { position: sticky; top: 10px; }
+    .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .info { color: var(--muted); flex: 1; min-width: 160px; }
+    #status[data-kind=ok] { color: #1b7a1b; } #status[data-kind=error] { color: var(--red); }
+    .views { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr); gap: 12px; }
+    @media (max-width: 1100px) { .views { grid-template-columns: 1fr; } }
+    .stage { background: #cfc8c0; border-radius: 10px; padding: 14px; overflow: auto; max-height: calc(100vh - 230px); text-align: center; }
+    .stage h3 { margin: 0 0 8px; font: 600 12px system-ui; text-transform: uppercase; letter-spacing: .06em; color: #4b4540; text-align: left; }
+    canvas { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+    #cv { image-rendering: pixelated; }
+    #scanCv { cursor: crosshair; max-width: 100%; }
+    .hide { display: none !important; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+    .hist { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 8px; }
+    .hist a { flex: none; text-align: center; font-size: 11px; color: var(--muted); text-decoration: none; }
+    .hist img { display: block; height: 130px; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.3); margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+<header>
+  <a href="../">&larr; All</a>
+  <h1>Degrade printer</h1>
+  <span id="printer" class="chip">Checking printer&hellip;</span>
+</header>
+
+<div class="wrap">
+  <div>
+    <details id="startBox">
+      <summary>1. Start (optional)</summary>
+      <p class="hint">Make the first print here, or skip this and print from any other tool, then go to step 2 with that paper.</p>
+      <div class="row seg" id="srcSeg" style="margin:6px 0">
+        <button data-src="image" class="on">Image</button>
+        <button data-src="text">Text</button>
+      </div>
+      <div id="p-image">
+        <label class="wide">Image<input type="file" id="file" accept="image/*"></label>
+        <label>Width<input type="range" id="size" min="20" max="100" step="1" value="100"><span class="val" id="v-size"></span></label>
+      </div>
+      <div id="p-text" class="hide">
+        <label class="wide">Text<textarea id="text" spellcheck="false">The quick brown fox jumps over the lazy dog.</textarea></label>
+        <label class="wide">Font<select id="font"></select></label>
+        <label>Size<input type="range" id="tsize" min="16" max="160" step="1" value="48"><span class="val" id="v-tsize"></span></label>
+        <label class="wide">Align<select id="align"><option>left</option><option>center</option><option>right</option></select></label>
+        <label class="chk"><input type="checkbox" id="bold"> <span>Bold</span></label>
+      </div>
+      <button id="makeStart" style="margin-top:6px">Preview the start print</button>
+    </details>
+
+    <fieldset>
+      <legend>2. Scan</legend>
+      <label class="wide">Resolution<select id="dpi"><option value="200">200 dpi (fast)</option><option value="300" selected>300 dpi</option><option value="600">600 dpi (slow)</option></select></label>
+      <label class="wide">Scan area<select id="area"><option value="whole">Whole glass</option><option value="box">Top-left box only (faster)</option></select></label>
+      <div id="boxRow" class="hide">
+        <label>Box width<input type="range" id="boxW" min="40" max="215" step="1" value="100"><span class="val" id="v-boxW"></span></label>
+        <label>Box height<input type="range" id="boxH" min="40" max="296" step="1" value="296"><span class="val" id="v-boxH"></span></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="autoPrint"> <span>Print as soon as the scan is ready</span></label>
+      <div class="row" style="margin-top:8px">
+        <button id="scanReprint" class="primary">Scan &amp; reprint</button>
+        <button id="scanOnly">Scan only</button>
+        <button id="loadScan" title="Use a scan file instead of the scanner">Open scan&hellip;</button>
+        <input type="file" id="scanFile" accept="image/*" class="hide">
+      </div>
+      <p class="hint">Lay the print on the glass with its top end at the top of the glass and a dark backing behind it (cardboard, or lid open) so the paper's edge can be found. Anything else the print is on can be cropped by hand.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Crop</legend>
+      <label class="wide">Crop<select id="cropMode"><option value="auto">Find the paper</option><option value="manual">My box (drag on the scan)</option><option value="whole">Whole scan</option></select></label>
+      <label>Straighten<input type="range" id="straighten" min="-5" max="5" step="0.1" value="0"><span class="val" id="v-straighten"></span></label>
+      <label class="wide">Turn<select id="turn"><option value="auto">Auto (long side up and down)</option><option value="0">None</option><option value="90">90&deg; clockwise</option><option value="180">180&deg;</option><option value="270">90&deg; counter-clockwise</option></select></label>
+      <label>Trim sides<input type="range" id="insetSide" min="0" max="10" step="0.1" value="4"><span class="val" id="v-insetSide"></span></label>
+      <label>Trim top<input type="range" id="insetTop" min="0" max="30" step="0.5" value="0"><span class="val" id="v-insetTop"></span></label>
+      <label>Trim bottom<input type="range" id="insetBottom" min="0" max="30" step="0.5" value="0"><span class="val" id="v-insetBottom"></span></label>
+      <p class="hint">The paper is 80&nbsp;mm and the print is 72&nbsp;mm, so trimming 4&nbsp;mm off each side makes every generation the same size. Shown in blue on the scan. Trim top and bottom are in the print's own orientation.</p>
+      <label class="chk"><input type="checkbox" id="trim" checked> <span>Cut off blank paper at both ends</span></label>
+      <label>Keep blank<input type="range" id="keep" min="0" max="20" step="0.5" value="3"><span class="val" id="v-keep"></span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>4. Reprint look</legend>
+      <label class="wide">Scale<select id="scaleMode"><option value="fit">Fit the crop to the paper width</option><option value="actual">Actual size (zooms if the crop is wider or narrower)</option></select></label>
+      <label>Vertical<input type="range" id="vfix" min="95" max="106" step="0.1" value="101.9"><span class="val" id="v-vfix"></span></label>
+      <label class="wide">Dither<select id="dither"></select></label>
+      <label class="chk"><input type="checkbox" id="autoLevels" checked> <span>Auto levels (paper to white, ink to black)</span></label>
+      <label>Contrast<input type="range" id="contrast" min="-60" max="80" step="1" value="0"><span class="val" id="v-contrast"></span></label>
+      <label>Brightness<input type="range" id="brightness" min="-60" max="60" step="1" value="0"><span class="val" id="v-brightness"></span></label>
+      <label>Midtones<input type="range" id="gamma" min="-40" max="40" step="1" value="0"><span class="val" id="v-gamma"></span></label>
+      <label>Threshold<input type="range" id="thr" min="40" max="215" step="1" value="128"><span class="val" id="v-thr"></span></label>
+      <label>Blur<input type="range" id="blur" min="0" max="6" step="0.1" value="0"><span class="val" id="v-blur"></span></label>
+      <label>Extra grit<input type="range" id="noise" min="0" max="80" step="1" value="0"><span class="val" id="v-noise"></span></label>
+      <p class="hint">The degradation comes from the loop itself: scanner blur, paper, thermal dot gain, re-dithering. Blur and grit add more. Vertical 101.9% cancels the printer's shorter row pitch. Threshold only applies to the Threshold dither.</p>
+    </fieldset>
+  </div>
+
+  <div class="main">
+    <div class="bar">
+      <button id="print" class="primary" disabled>Print</button>
+      <span class="info" id="info">Make a start print, or scan a print.</span>
+      <span id="status"></span>
+      <label class="chk" style="margin:0"><span>Zoom</span><select id="zoom" style="width:auto"><option value="0.5">50%</option><option value="1" selected>100%</option><option value="2">200%</option></select></label>
+    </div>
+    <div class="views">
+      <div class="stage"><h3>Scan &mdash; crop outlined in red, trim in blue</h3><canvas id="scanCv" width="10" height="10"></canvas>
+        <p class="hint hide" id="scanHint"></p></div>
+      <div class="stage"><h3>What will print (exact 1-bit)</h3><canvas id="cv" width="576" height="10"></canvas></div>
+    </div>
+    <div class="bar" style="margin-top:14px">
+      <strong id="genLabel">Generations</strong>
+      <span class="info">Each print you make is kept here. Click one to open it.</span>
+      <button id="sheet" disabled>Save contact sheet</button>
+      <button id="saveScan" disabled>Save last scan</button>
+      <button id="clearHist" disabled>Clear</button>
+    </div>
+    <div class="hist" id="hist"></div>
+  </div>
+</div>
+
+<script src="../illustrated-printer/dither.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DOTS = 576, MM = 8, LONG_ROWS = 2400, MAX_ROWS = 14000, CUT_MARGIN_MM = 9, KEY = 'degrade-printer-v1';
+  const FIELDS = ['dpi', 'area', 'boxW', 'boxH', 'cropMode', 'straighten', 'turn', 'insetSide', 'insetTop', 'insetBottom', 'keep', 'scaleMode', 'vfix',
+    'dither', 'contrast', 'brightness', 'gamma', 'thr', 'blur', 'noise', 'size', 'text', 'font', 'tsize', 'align'];
+  const CHECKS = ['autoPrint', 'trim', 'autoLevels', 'bold'];
+  const FONTS = ['Special Elite', 'Caveat', 'Anton', 'Inter', 'Lora', 'Playfair Display', 'Space Mono', 'Times New Roman', 'Courier New', 'DejaVu Sans'];
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  const UNITS = { size: '%', tsize: ' px', boxW: ' mm', boxH: ' mm', straighten: '°', insetSide: ' mm', insetTop: ' mm', insetBottom: ' mm', keep: ' mm', vfix: '%', thr: '', blur: ' px' };
+
+  let src = 'image', startImg = null;
+  let scanImg = null, scanBlob = null, scanDpiUsed = 300, autoCrop = null, manual = null;
+  let view = 'start';            // what the result shows: 'start' (the first print) or 'scan' (a reprint)
+  let current = null;            // { bits, h } shown in the result
+  let nextGen = 0, busy = false, timer = null;
+  const history = [];            // { n, url, rows }
+
+  // ---- settings ---------------------------------------------------------------------------------
+  $('dither').innerHTML = Object.entries(DITHERS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('font').innerHTML = FONTS.map((f) => `<option>${f}</option>`).join('');
+  function save() {
+    const o = { manual, src };
+    FIELDS.forEach((f) => { o[f] = $(f).value; }); CHECKS.forEach((f) => { o[f] = $(f).checked; });
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {}
+  }
+  function load() {
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!o) return;
+      FIELDS.forEach((f) => { if (o[f] !== undefined && $(f)) $(f).value = o[f]; });
+      CHECKS.forEach((f) => { if (o[f] !== undefined) $(f).checked = o[f]; });
+      manual = o.manual || null; if (o.src) setSrc(o.src);
+    } catch {}
+  }
+  function showVals() {
+    for (const [id, u] of Object.entries(UNITS)) { const el = $('v-' + id); if (el) el.textContent = $(id).value + u; }
+    $('boxRow').classList.toggle('hide', $('area').value !== 'box');
+    $('thr').disabled = $('dither').value !== 'threshold';
+  }
+  function setSrc(s) {
+    src = s;
+    document.querySelectorAll('#srcSeg button').forEach((b) => b.classList.toggle('on', b.dataset.src === s));
+    $('p-image').classList.toggle('hide', s !== 'image'); $('p-text').classList.toggle('hide', s !== 'text');
+  }
+  const opts = () => ({
+    dpi: +$('dpi').value, straighten: +$('straighten').value * Math.PI / 180, turn: $('turn').value,
+    insetSide: +$('insetSide').value, insetTop: +$('insetTop').value, insetBottom: +$('insetBottom').value,
+    trim: $('trim').checked, keep: +$('keep').value, scaleMode: $('scaleMode').value, vfix: +$('vfix').value / 100,
+    dither: $('dither').value, autoLevels: $('autoLevels').checked, contrast: +$('contrast').value, brightness: +$('brightness').value,
+    gamma: +$('gamma').value, thr: +$('thr').value, blur: +$('blur').value, noise: +$('noise').value,
+  });
+
+  // ---- finding the paper ------------------------------------------------------------------------
+  // Bright pixels (paper) against a darker backing: Otsu threshold, largest bright blob, then the rotation
+  // at which its outline fits in the smallest rectangle.
+  function detectPaper(img) {
+    const f = Math.min(1, 700 / Math.max(img.width, img.height));
+    const w = Math.round(img.width * f), h = Math.round(img.height * f);
+    const c = mk(w, h), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h), hist = new Float64Array(256);
+    for (let i = 0; i < gray.length; i++) { gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) | 0; hist[gray[i]]++; }
+    let sumAll = 0; for (let v = 0; v < 256; v++) sumAll += v * hist[v];
+    let wB = 0, sumB = 0, best = -1, T = 128;
+    for (let v = 0; v < 256; v++) {
+      wB += hist[v]; if (!wB) continue; const wF = gray.length - wB; if (!wF) break;
+      sumB += v * hist[v]; const mB = sumB / wB, mF = (sumAll - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > best) { best = between; T = v; }
+    }
+    const label = new Int32Array(w * h), queue = new Int32Array(w * h);
+    let bestId = 0, bestSize = 0, id = 0;
+    for (let s = 0; s < gray.length; s++) {
+      if (gray[s] <= T || label[s]) continue;
+      id++; let qh = 0, qt = 0; queue[qt++] = s; label[s] = id;
+      while (qh < qt) {
+        const p = queue[qh++], x = p % w, y = (p / w) | 0;
+        if (x > 0 && gray[p - 1] > T && !label[p - 1]) { label[p - 1] = id; queue[qt++] = p - 1; }
+        if (x < w - 1 && gray[p + 1] > T && !label[p + 1]) { label[p + 1] = id; queue[qt++] = p + 1; }
+        if (y > 0 && gray[p - w] > T && !label[p - w]) { label[p - w] = id; queue[qt++] = p - w; }
+        if (y < h - 1 && gray[p + w] > T && !label[p + w]) { label[p + w] = id; queue[qt++] = p + w; }
+      }
+      if (qt > bestSize) { bestSize = qt; bestId = id; }
+    }
+    if (bestSize < w * h * 0.005 || bestSize > w * h * 0.97) return null;
+    const px = [], py = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x; if (label[p] !== bestId) continue;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || label[p - 1] !== bestId || label[p + 1] !== bestId || label[p - w] !== bestId || label[p + w] !== bestId) { px.push(x); py.push(y); }
+    }
+    let area = Infinity, out = null;
+    for (let deg = -6; deg <= 6.001; deg += 0.1) {
+      const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (let i = 0; i < px.length; i++) {
+        const u = px[i] * ca + py[i] * sa, v = -px[i] * sa + py[i] * ca;
+        if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+      }
+      const ar = (u1 - u0) * (v1 - v0);
+      if (ar < area) { area = ar; const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2; out = { cx: (uc * ca - vc * sa) / f, cy: (uc * sa + vc * ca) / f, w: (u1 - u0) / f, h: (v1 - v0) / f, angle: a }; }
+    }
+    return out;
+  }
+
+  function currentCrop() {
+    if (!scanImg) return null;
+    const W = scanImg.width, H = scanImg.height;
+    let c = null;
+    if ($('cropMode').value === 'auto') c = autoCrop;
+    else if ($('cropMode').value === 'manual' && manual) {
+      const x0 = Math.min(manual.x0, manual.x1) * W, x1 = Math.max(manual.x0, manual.x1) * W, y0 = Math.min(manual.y0, manual.y1) * H, y1 = Math.max(manual.y0, manual.y1) * H;
+      c = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, angle: 0 };
+    }
+    if (!c) c = { cx: W / 2, cy: H / 2, w: W, h: H, angle: 0 };
+    return { ...c, angle: c.angle + opts().straighten };
+  }
+  function effTurn(cr, o) { return o.turn === 'auto' ? (cr.w > cr.h ? 90 : 0) : +o.turn; }
+  // trim amounts (px) in the crop's own frame, given the turn: print left/right/top/bottom -> crop left/right/top/bottom
+  function cropInsets(t, o) {
+    const pm = o.dpi / 25.4, l = o.insetSide * pm, r = o.insetSide * pm, tp = o.insetTop * pm, b = o.insetBottom * pm;
+    if (t === 90) return { left: tp, right: b, top: r, bottom: l };
+    if (t === 180) return { left: r, right: l, top: b, bottom: tp };
+    if (t === 270) return { left: b, right: tp, top: l, bottom: r };
+    return { left: l, right: r, top: tp, bottom: b };
+  }
+
+  // ---- image -> 1-bit ---------------------------------------------------------------------------
+  function turnCanvas(c, deg) {
+    if (!deg) return c;
+    const w = c.width, h = c.height, swap = deg === 90 || deg === 270, o = mk(swap ? h : w, swap ? w : h), g = o.getContext('2d');
+    if (deg === 90) { g.translate(h, 0); g.rotate(Math.PI / 2); } else if (deg === 180) { g.translate(w, h); g.rotate(Math.PI); } else { g.translate(0, w); g.rotate(-Math.PI / 2); }
+    g.drawImage(c, 0, 0); return o;
+  }
+  // canvas (any width) -> { bits (576 wide, 1 = black), h }
+  function toBits(c, o, effects) {
+    const w = c.width, h = c.height, g = c.getContext('2d', { willReadFrequently: true });
+    const d = g.getImageData(0, 0, w, h).data, gray = new Float32Array(w * h);
+    for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    if (effects && o.noise) { const n = o.noise * 1.2; for (let i = 0; i < gray.length; i++) gray[i] += (Math.random() + Math.random() + Math.random() - 1.5) * n * 2; }
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < gray.length; i++) hist[Math.min(255, Math.max(0, Math.round(gray[i])))]++;
+    const pct = (p) => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= p * gray.length) return v; } return 255; };
+    const lo = o.autoLevels ? pct(0.01) : 0, hi = o.autoLevels ? pct(0.99) : 255, span = Math.max(20, hi - lo);
+    const cf = (259 * (o.contrast + 255)) / (255 * (259 - o.contrast)), gm = 1 - o.gamma / 100, shift = o.dither === 'threshold' ? 128 - o.thr : 0;
+    const lut = new Float32Array(256);
+    for (let v = 0; v < 256; v++) {
+      const s = Math.min(1, Math.max(0, (v - lo) / span)), t = 255 * Math.pow(s, gm);
+      lut[v] = Math.min(255, Math.max(0, cf * (t - 128) + 128 + o.brightness * 1.28 + shift));
+    }
+    for (let i = 0; i < gray.length; i++) gray[i] = lut[Math.min(255, Math.max(0, Math.round(gray[i])))];
+    return { bits: ditherGray(gray, w, h, o.dither), h };
+  }
+  function trimBlank(res, keepMm) {
+    const { bits, h } = res; let first = -1, last = -1;
+    for (let y = 0; y < h; y++) {
+      let n = 0; for (let x = 0; x < DOTS; x++) n += bits[y * DOTS + x];
+      if (n >= 3) { if (first < 0) first = y; last = y; }
+    }
+    if (first < 0) return res;                                  // nothing there: leave it
+    const keep = Math.round(keepMm * MM), nh = Math.max(16, last - first + 1 + 2 * keep), out = new Uint8Array(DOTS * nh);
+    for (let y = first; y <= last; y++) out.set(bits.subarray(y * DOTS, (y + 1) * DOTS), (y - first + keep) * DOTS);
+    return { bits: out, h: nh };
+  }
+
+  function buildFromScan() {
+    const o = opts(), cr = currentCrop();
+    o.dpi = scanDpiUsed;
+    const cw = Math.max(8, Math.round(cr.w)), ch = Math.max(8, Math.round(cr.h));
+    let c = mk(cw, ch), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+    g.translate(cw / 2, ch / 2); g.rotate(-cr.angle); g.drawImage(scanImg, -cr.cx, -cr.cy);
+    const t = effTurn(cr, o), ins = cropInsets(t, o);
+    const iw = Math.max(8, Math.round(cw - ins.left - ins.right)), ih = Math.max(8, Math.round(ch - ins.top - ins.bottom));
+    const inner = mk(iw, ih); inner.getContext('2d').drawImage(c, -Math.round(ins.left), -Math.round(ins.top));
+    c = turnCanvas(inner, t);
+    const px = o.dpi / 25.4, sx = o.scaleMode === 'fit' ? DOTS / c.width : MM / px;
+    const ow = Math.round(c.width * sx), oh = Math.max(8, Math.round(c.height * sx * o.vfix));
+    if (oh > MAX_ROWS) throw new Error(`That crop would print ${(oh / MM / 10).toFixed(0)} cm long (the limit is 175 cm). Crop it tighter.`);
+    const out = mk(DOTS, oh), og = out.getContext('2d', { willReadFrequently: true });
+    og.fillStyle = '#fff'; og.fillRect(0, 0, DOTS, oh);
+    og.imageSmoothingQuality = 'high';
+    if (o.blur) og.filter = `blur(${o.blur}px)`;
+    og.drawImage(c, Math.round((DOTS - ow) / 2), 0, ow, oh);
+    og.filter = 'none';
+    let res = toBits(out, o, true);
+    if (o.trim) res = trimBlank(res, o.keep);
+    return res;
+  }
+
+  function buildStart() {
+    const o = { ...opts(), noise: 0 };
+    let c;
+    if (src === 'image') {
+      if (!startImg) return null;
+      const tw = Math.max(8, Math.round(DOTS * (+$('size').value) / 100)), th = Math.max(8, Math.round(startImg.naturalHeight * tw / startImg.naturalWidth));
+      c = mk(DOTS, th + 32); const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+      g.drawImage(startImg, Math.round((DOTS - tw) / 2), 16, tw, th);
+    } else {
+      const size = +$('tsize').value, font = `${$('bold').checked ? 'bold ' : ''}${size}px "${$('font').value}", serif`, pad = 24, align = $('align').value;
+      const m = mk(10, 10).getContext('2d'); m.font = font;
+      const lines = [];
+      for (const para of $('text').value.split('\n')) {
+        let cur = '';
+        for (const word of para.split(/\s+/).filter(Boolean)) {
+          const t = cur ? cur + ' ' + word : word;
+          if (cur && m.measureText(t).width > DOTS - 2 * pad) { lines.push(cur); cur = word; } else cur = t;
+        }
+        lines.push(cur);
+      }
+      const lh = Math.round(size * 1.2);
+      c = mk(DOTS, Math.max(40, lines.length * lh + 2 * pad)); const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.font = font; g.textBaseline = 'top'; g.textAlign = align;
+      const x = align === 'left' ? pad : align === 'right' ? DOTS - pad : DOTS / 2;
+      lines.forEach((l, i) => g.fillText(l, x, pad + i * lh + (lh - size) / 2));
+    }
+    return toBits(c, o, false);
+  }
+
+  // ---- drawing the views ------------------------------------------------------------------------
+  function drawResult() {
+    const cv = $('cv'), has = current && current.h;
+    cv.width = DOTS; cv.height = has ? current.h : 10;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    if (has) {
+      const im = g.getImageData(0, 0, DOTS, current.h), d = im.data, b = current.bits;
+      for (let i = 0; i < b.length; i++) if (b[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0;
+      g.putImageData(im, 0, 0);
+    }
+    cv.style.width = DOTS * parseFloat($('zoom').value) + 'px';
+    $('print').disabled = !has || busy;
+    $('print').textContent = `Print generation ${nextGen}`;
+    $('info').textContent = has ? `${view === 'scan' ? 'Reprint from the scan' : 'Start print'}: ${(current.h / MM).toFixed(0)} mm long (${current.h} rows)` : 'Make a start print, or scan a print.';
+  }
+  const scanView = { s: 1 };
+  function corners(cx, cy, w, h, a) {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [cx + (sx * w / 2) * ca - (sy * h / 2) * sa, cy + (sx * w / 2) * sa + (sy * h / 2) * ca]);
+  }
+  function drawScan() {
+    const cv = $('scanCv'), hint = $('scanHint');
+    if (!scanImg) { cv.width = 10; cv.height = 10; cv.style.display = 'none'; hint.classList.add('hide'); return; }
+    cv.style.display = '';
+    const s = Math.min(1, 520 / scanImg.width); scanView.s = s;
+    cv.width = Math.round(scanImg.width * s); cv.height = Math.round(scanImg.height * s);
+    const g = cv.getContext('2d'); g.drawImage(scanImg, 0, 0, cv.width, cv.height);
+    const o = opts(); o.dpi = scanDpiUsed;
+    const cr = currentCrop();
+    const poly = (pts, color, dash) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.closePath(); g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash); g.stroke(); };
+    poly(corners(cr.cx, cr.cy, cr.w, cr.h, cr.angle), '#e10a1e', []);
+    const ins = cropInsets(effTurn(cr, o), o), iw = cr.w - ins.left - ins.right, ih = cr.h - ins.top - ins.bottom;
+    if (iw > 4 && ih > 4) {
+      const ox = (ins.left - ins.right) / 2, oy = (ins.top - ins.bottom) / 2, ca = Math.cos(cr.angle), sa = Math.sin(cr.angle);
+      poly(corners(cr.cx + ox * ca - oy * sa, cr.cy + ox * sa + oy * ca, iw, ih, cr.angle), '#1f6fe0', [6, 4]);
+    }
+    const mmW = cr.w / scanDpiUsed * 25.4, mmH = cr.h / scanDpiUsed * 25.4;
+    const failed = $('cropMode').value === 'auto' && !autoCrop;
+    hint.classList.remove('hide');
+    hint.textContent = failed ? 'Could not find the paper against the background, so the whole scan is used. Put something dark behind the paper, or switch Crop to "My box" and drag a box on the scan.'
+      : `Crop ${mmW.toFixed(0)} x ${mmH.toFixed(0)} mm.${$('cropMode').value === 'manual' ? ' Drag on the scan to draw a new box.' : ''}`;
+  }
+  function refresh() {
+    try {
+      if (view === 'scan' && scanImg) current = buildFromScan(); else if (view === 'start') current = buildStart(); else current = null;
+      if (view === 'scan') drawScan();
+      setStatus('');
+    } catch (e) { current = null; setStatus(e.message, 'error'); }
+    drawResult();
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  // drag a box on the scan
+  (() => {
+    const cv = $('scanCv'); let start = null;
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+    cv.addEventListener('pointerdown', (e) => { if (!scanImg) return; cv.setPointerCapture(e.pointerId); start = pos(e); });
+    cv.addEventListener('pointermove', (e) => {
+      if (!start) return; const p = pos(e);
+      manual = { x0: start.x, y0: start.y, x1: p.x, y1: p.y };
+      if ($('cropMode').value !== 'manual') $('cropMode').value = 'manual';
+      refresh();
+    });
+    cv.addEventListener('pointerup', () => { if (start) { start = null; save(); } });
+  })();
+
+  // ---- scanner ----------------------------------------------------------------------------------
+  async function useScan(blob, dpi) {
+    const url = URL.createObjectURL(blob), img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Could not read that scan image')); img.src = url; });
+    scanImg = img; scanBlob = blob; scanDpiUsed = dpi; view = 'scan';
+    autoCrop = detectPaper(img);
+    $('saveScan').disabled = false;
+    refresh();
+  }
+  async function doScan() {
+    const body = { dpi: +$('dpi').value, mode: 'Gray' };
+    if ($('area').value === 'box') Object.assign(body, { x: 0, y: 0, w: +$('boxW').value, h: +$('boxH').value });
+    const r = await fetch('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Scan failed'); }
+    await useScan(await r.blob(), body.dpi);
+  }
+  function setBusy(b) { busy = b; $('scanReprint').disabled = $('scanOnly').disabled = b; $('print').disabled = b || !current; }
+  async function scanFlow(thenPrint) {
+    setBusy(true); setStatus('Scanning… (about 20 seconds)');
+    try { await doScan(); } catch (e) { setStatus(e.message || 'Scan failed', 'error'); setBusy(false); return; }
+    setBusy(false);
+    if (thenPrint && current) await printNow(); else if (current) setStatus('Scanned. Check the crop, then Print.', 'ok');
+  }
+
+  // ---- printing ---------------------------------------------------------------------------------
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message; chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  async function printNow() {
+    const res = current;
+    if (!res || busy) return;
+    setBusy(true); setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ width: DOTS, height: res.h, data: packBits(res.bits, DOTS, res.h), cutMarginMm: CUT_MARGIN_MM, long: res.h > LONG_ROWS }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        await remember(res);
+        setStatus(`Generation ${nextGen - 1} printed. Lay the paper on the scanner and press Scan & reprint.`, 'ok');
+      } else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    setBusy(false); drawResult(); refreshPrinter();
+  }
+  async function remember(res) {
+    const c = mk(DOTS, res.h), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, res.h);
+    const im = g.getImageData(0, 0, DOTS, res.h), d = im.data;
+    for (let i = 0; i < res.bits.length; i++) if (res.bits[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0;
+    g.putImageData(im, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    history.push({ n: nextGen++, url: URL.createObjectURL(blob), rows: res.h });
+    renderHistory();
+  }
+  function renderHistory() {
+    $('hist').innerHTML = history.map((h) => `<a href="${h.url}" target="_blank" title="Open"><img src="${h.url}" alt=""><span>Gen ${h.n}</span></a>`).join('');
+    $('genLabel').textContent = history.length ? `${history.length} generation${history.length > 1 ? 's' : ''} printed` : 'Generations';
+    $('sheet').disabled = $('clearHist').disabled = !history.length;
+    $('print').textContent = `Print generation ${nextGen}`;
+  }
+  const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $('sheet').addEventListener('click', async () => {
+    const imgs = await Promise.all(history.map((h) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = h.url; })));
+    const H = Math.min(900, Math.max(...imgs.map((i) => i.height))), gap = 24, label = 34;
+    const scaled = imgs.map((i) => ({ i, w: Math.round(i.width * H / Math.max(...imgs.map((x) => x.height))), h: Math.round(i.height * H / Math.max(...imgs.map((x) => x.height))) }));
+    const W = scaled.reduce((a, s) => a + s.w + gap, gap), c = mk(W, H + gap * 2 + label), g = c.getContext('2d');
+    g.fillStyle = '#cfc8c0'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    g.font = '18px sans-serif'; g.fillStyle = '#4b4540'; g.textAlign = 'center';
+    let x = gap;
+    scaled.forEach((s, k) => { g.drawImage(s.i, x, gap, s.w, s.h); g.fillText('Gen ' + history[k].n, x + s.w / 2, gap + H + 26); x += s.w + gap; });
+    c.toBlob((b) => download(b, 'degrade-contact-sheet.png'), 'image/png');
+  });
+  $('clearHist').addEventListener('click', () => { if (confirm('Forget the generations shown here and start counting from 0 again?')) { history.splice(0).forEach((h) => URL.revokeObjectURL(h.url)); nextGen = 0; renderHistory(); drawResult(); } });
+  $('saveScan').addEventListener('click', () => scanBlob && download(scanBlob, 'degrade-scan.png'));
+
+  // ---- wiring -----------------------------------------------------------------------------------
+  $('print').addEventListener('click', printNow);
+  $('scanReprint').addEventListener('click', () => scanFlow($('autoPrint').checked));
+  $('scanOnly').addEventListener('click', () => scanFlow(false));
+  $('loadScan').addEventListener('click', () => $('scanFile').click());
+  $('scanFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const dpi = prompt('At what resolution was this scan made (dpi)?', $('dpi').value);
+    if (!dpi || !(+dpi > 0)) return;
+    try { await useScan(f, +dpi); setStatus('Scan opened.', 'ok'); } catch (err) { setStatus(err.message, 'error'); }
+    e.target.value = '';
+  });
+  document.querySelectorAll('#srcSeg button').forEach((b) => b.addEventListener('click', () => {
+    setSrc(b.dataset.src); $('dither').value = b.dataset.src === 'text' ? 'threshold' : 'floyd'; showVals(); view = 'start'; refresh(); save();
+  }));
+  $('makeStart').addEventListener('click', () => { view = 'start'; refresh(); });
+  $('file').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const im = new Image(); im.onload = () => { startImg = im; view = 'start'; refresh(); }; im.src = URL.createObjectURL(f);
+  });
+  const START_ONLY = new Set(['size', 'text', 'font', 'tsize', 'align', 'bold']);
+  function onEdit(e) {
+    if (!e.target.closest('.wrap') || e.target.type === 'file' || !e.target.id) return;
+    if (e.target.id === 'zoom') { drawResult(); return; }
+    if (START_ONLY.has(e.target.id)) view = 'start';
+    showVals(); save();
+    clearTimeout(timer); timer = setTimeout(refresh, 60);
+  }
+  document.addEventListener('input', onEdit);
+  document.addEventListener('change', onEdit);
+
+  load(); showVals(); renderHistory(); refresh(); refreshPrinter();
+  if (document.fonts) document.fonts.ready.then(() => { if (view === 'start' && src === 'text') refresh(); });
+})();
+</script>
+</body>
+</html>

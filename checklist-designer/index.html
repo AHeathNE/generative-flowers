@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checklist Designer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Comic+Relief:wght@400;700&family=Inter:wght@400;700&family=Lora:wght@400;700&family=Patrick+Hand&family=Permanent+Marker&family=Playfair+Display:wght@400;700&family=Space+Mono:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 3; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=text] { font: inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); max-width: 100%; }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(320px, 520px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+    .row:first-of-type { margin-top: 0; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row label.rng { flex: 1 1 150px; }
+    .row label.rng input { flex: 1; min-width: 60px; }
+    .row label.rng output { color: var(--muted); font-size: 12px; min-width: 2.4em; text-align: right; }
+    #title { width: 100%; font-size: 17px; }
+    .item { display: flex; gap: 4px; align-items: center; margin-top: 5px; }
+    .item input[type=text] { flex: 1; min-width: 0; }
+    .item input[type=checkbox] { flex: none; }
+    .item button { padding: 4px 8px; line-height: 1; }
+    .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    #error { color: var(--warn); }
+    .side { position: sticky; top: 64px; }
+    #preview { display: flex; flex-direction: column; align-items: center; }
+    #cv { display: block; width: 100%; max-width: 576px; height: auto; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); image-rendering: auto; }
+    .cap { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Checklist Designer</h1>
+    <button id="print" class="primary">Print</button>
+    <select id="presets"><option value="">Style presets…</option></select>
+    <button id="clear">Clear list</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="printer" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <div id="g-title" class="panel"></div>
+
+      <fieldset>
+        <legend>List</legend>
+        <div id="items"></div>
+        <div class="row"><button id="add">+ Add item</button><button id="addSub">+ Add sub-item</button></div>
+        <div class="hint">Enter: new item &middot; Tab / Shift+Tab: sub-item / back &middot; Backspace on an empty item removes it &middot; &uarr;&darr; move between items &middot; tick the box to print an item as already done.</div>
+      </fieldset>
+
+      <div id="g-rest" class="panel"></div>
+      <div id="error"></div>
+    </div>
+
+    <div class="side">
+      <div id="preview">
+        <canvas id="cv" width="576" height="8"></canvas>
+        <div class="cap" id="stats"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'checklist-designer-v1';
+  const DOTS = 576, MAX_ROWS = 14000, LONG_ROWS = 2400, CUT_MARGIN_MM = 9, MAX_LEVEL = 2;
+
+  // ---- fonts ----------------------------------------------------------------------------------
+  const SYSTEM_FONTS = ['Arial', 'Arial Rounded MT Bold', 'Baskerville Old Face', 'Bauhaus 93', 'Bodoni MT', 'Bookman Old Style',
+    'Bradley Hand ITC', 'Broken Hand', 'Brush Script MT', 'Calibri', 'CardboardFont', 'Century Schoolbook', 'Comic Sans MS',
+    'Consolas', 'Cooper Black', 'Copperplate Gothic Bold', 'Courier New', 'Georgia', 'Impact', 'Times New Roman', 'Verdana'];
+  const WEB_FONTS = ['Anton', 'Bebas Neue', 'Caveat', 'Comic Relief', 'Inter', 'Lora', 'Patrick Hand', 'Permanent Marker',
+    'Playfair Display', 'Space Mono', 'Special Elite'];
+  const fontStr = (name, size, bold) => `${bold ? '700' : '400'} ${size}px "${name}", sans-serif`;
+
+  function systemFontAvailable(name) {
+    const g = document.createElement('canvas').getContext('2d');
+    const test = 'mmmmmmmmwwwlli0O@';
+    for (const base of ['monospace', 'serif', 'sans-serif']) {
+      g.font = `72px ${base}`; const w0 = g.measureText(test).width;
+      g.font = `72px "${name}", ${base}`;
+      if (g.measureText(test).width !== w0) return true;
+    }
+    return false;
+  }
+
+  // ---- controls -------------------------------------------------------------------------------
+  const DECOS = [['none', 'None'], ['underline', 'Underline'], ['double', 'Double underline'], ['wavy', 'Wavy underline'], ['bar', 'Black bar'], ['box', 'Box']];
+  const BORDERS = [['none', 'None'], ['solid', 'Solid'], ['double', 'Double'], ['thickthin', 'Thick + thin'], ['dashed', 'Dashed'],
+    ['dotted', 'Dotted'], ['scallop', 'Scalloped'], ['zigzag', 'Ticket zigzag'], ['rules', 'Top and bottom rules']];
+  const BOX_LOOKS = [['square', 'Square'], ['rounded', 'Rounded square'], ['circle', 'Circle'], ['diamond', 'Diamond'], ['double', 'Double square'],
+    ['hand', 'Hand-drawn'], ['bracket', 'Brackets [ ]'], ['shadow', 'Square with shadow']];
+  const BULLET_LOOKS = [['dot', 'Dot'], ['ring', 'Ring'], ['square', 'Square'], ['diamond', 'Diamond'], ['dash', 'Dash'], ['star', 'Star'],
+    ['arrow', 'Arrow'], ['flower', 'Flower'], ['heart', 'Heart']];
+
+  // [legend, rows of [kind, id, label, ...args, default]]
+  const UI = [
+    ['Title', [
+      [['text', 'title', 'Title (optional)', '']],
+      [['font', 'tFont', 'Font', 'Arial'], ['range', 'tSize', 'Size', 20, 110, 2, 52]],
+      [['check', 'tBold', 'Bold', true], ['select', 'tAlign', 'Align', [['left', 'Left'], ['center', 'Centre']], 'left'], ['range', 'tThick', 'Thicken', 0, 2, 0.25, 0]],
+      [['select', 'tDeco', 'Decoration', DECOS, 'underline'], ['range', 'tGap', 'Space below', 0, 80, 2, 20]],
+    ]],
+    ['Text', [
+      [['font', 'iFont', 'Font', 'Arial'], ['range', 'iSize', 'Size', 18, 64, 1, 32]],
+      [['check', 'iBold', 'Bold', false], ['check', 'strike', 'Strike through done items', true], ['range', 'iThick', 'Thicken', 0, 2, 0.25, 0.5]],
+      [['range', 'lineSp', 'Line spacing', 1, 1.8, 0.05, 1.2], ['range', 'indent', 'Sub-item indent', 20, 100, 2, 46]],
+      [['range', 'itemGap', 'Space between items', 0, 50, 1, 10], ['range', 'groupGap', 'Extra before main items', 0, 60, 1, 6]],
+      [['select', 'divider', 'Divider between main items', [['none', 'None'], ['solid', 'Line'], ['dotted', 'Dotted'], ['dashed', 'Dashed']], 'none']],
+    ]],
+    ['Boxes and bullets', [
+      [['select', 'mType', 'Marker', [['box', 'Checkbox'], ['bullet', 'Bullet']], 'box'], ['look', 'mLook', 'Look', 'square']],
+      [['range', 'mScale', 'Size', 0.5, 1.5, 0.05, 0.9], ['range', 'mLine', 'Line weight', 1, 7, 0.5, 3]],
+      [['look', 'subLook', 'Sub-item look', 'same'], ['range', 'subScale', 'Sub-item size', 0.5, 1.2, 0.05, 0.8]],
+      [['select', 'doneMark', 'Done mark (boxes)', [['check', 'Tick'], ['cross', 'Cross'], ['fill', 'Filled'], ['scribble', 'Scribble']], 'check']],
+    ]],
+    ['Border', [
+      [['select', 'bStyle', 'Style', BORDERS, 'none'], ['range', 'bWidth', 'Line weight', 1, 12, 0.5, 3]],
+      [['range', 'bRadius', 'Corner radius', 0, 80, 2, 0], ['range', 'bMargin', 'Outer margin', 0, 40, 1, 6], ['range', 'bPad', 'Space inside', 4, 80, 1, 18]],
+    ]],
+  ];
+  const IDS = [];
+  const DEFAULTS = {};
+
+  function makeControl(c) {
+    const [kind, id, label] = c;
+    IDS.push(id);
+    const lab = document.createElement('label');
+    let el;
+    if (kind === 'text') {
+      el = document.createElement('input'); el.type = 'text'; el.placeholder = label; el.autocomplete = 'off'; DEFAULTS[id] = c[3];
+      el.id = id; return el;
+    }
+    lab.append(label);
+    if (kind === 'range') {
+      const [, , , min, max, step, def] = c;
+      el = document.createElement('input'); el.type = 'range'; el.min = min; el.max = max; el.step = step; DEFAULTS[id] = def;
+      const out = document.createElement('output');
+      lab.className = 'rng'; el.id = id; lab.append(el, out); el.addEventListener('input', () => { out.textContent = el.value; });
+    } else if (kind === 'check') {
+      el = document.createElement('input'); el.type = 'checkbox'; DEFAULTS[id] = c[3]; el.id = id; lab.prepend(el); lab.childNodes[1].textContent = label;
+    } else if (kind === 'select') {
+      el = document.createElement('select'); DEFAULTS[id] = c[4]; el.id = id;
+      for (const [v, t] of c[3]) el.add(new Option(t, v));
+      lab.append(el);
+    } else if (kind === 'font') {
+      el = document.createElement('select'); DEFAULTS[id] = c[3]; el.id = id; lab.append(el);
+    } else if (kind === 'look') {
+      el = document.createElement('select'); DEFAULTS[id] = c[3]; el.id = id; lab.append(el);
+    }
+    return lab;
+  }
+
+  function buildUI() {
+    UI.forEach(([legend, rows], n) => {
+      const fs = document.createElement('fieldset');
+      const lg = document.createElement('legend'); lg.textContent = legend; fs.appendChild(lg);
+      for (const r of rows) {
+        const row = document.createElement('div'); row.className = 'row';
+        for (const c of r) row.appendChild(makeControl(c));
+        fs.appendChild(row);
+      }
+      (n === 0 ? $('g-title') : $('g-rest')).appendChild(fs);
+    });
+    const sys = SYSTEM_FONTS.filter(systemFontAvailable);
+    for (const id of ['tFont', 'iFont']) {
+      const sel = $(id);
+      for (const [label, list] of [['Installed fonts', sys], ['Web fonts (need internet)', WEB_FONTS]]) {
+        const og = document.createElement('optgroup'); og.label = label;
+        for (const f of list) { const o = new Option(f, f); o.style.fontFamily = `"${f}"`; og.appendChild(o); }
+        sel.appendChild(og);
+      }
+    }
+    fillLooks();
+  }
+
+  function fillLooks() {
+    const list = $('mType').value === 'box' ? BOX_LOOKS : BULLET_LOOKS;
+    const mLook = $('mLook'), sub = $('subLook'), keepM = mLook.value, keepS = sub.value;
+    mLook.replaceChildren(...list.map(([v, t]) => new Option(t, v)));
+    sub.replaceChildren(new Option('Same as main', 'same'), ...list.map(([v, t]) => new Option(t, v)));
+    mLook.value = list.some(([v]) => v === keepM) ? keepM : list[0][0];
+    sub.value = keepS === 'same' || list.some(([v]) => v === keepS) ? keepS : 'same';
+  }
+
+  // ---- state ----------------------------------------------------------------------------------
+  let items = [{ text: '', level: 0, done: false }];
+
+  function setValue(id, v) {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    if (el.type === 'range') el.nextElementSibling.textContent = el.value;
+  }
+  function apply(values) {
+    for (const id of IDS) if (id !== 'mLook' && id !== 'subLook' && id in values) setValue(id, values[id]);
+    fillLooks();
+    for (const id of ['mLook', 'subLook']) if (id in values) setValue(id, values[id]);
+    fillLooks();
+  }
+  function collect() {
+    const S = {};
+    for (const id of IDS) { const el = $(id); S[id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value; }
+    return S;
+  }
+  function load() {
+    apply(DEFAULTS);
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (s.values) apply(s.values);
+      if (Array.isArray(s.items) && s.items.length) items = s.items.map((i) => ({ text: String(i.text || ''), level: Math.min(MAX_LEVEL, Math.max(0, i.level | 0)), done: !!i.done }));
+    } catch {}
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ values: collect(), items })); } catch {} }
+
+  const PRESETS = {
+    'Clean': { tFont: 'Arial', tBold: true, tAlign: 'left', tDeco: 'underline', iFont: 'Arial', mType: 'box', mLook: 'square', bStyle: 'none', iBold: false },
+    'Typewriter': { tFont: 'Special Elite', tBold: false, tAlign: 'left', tDeco: 'double', iFont: 'Special Elite', iBold: false, iThick: 0.25, mType: 'box', mLook: 'bracket', bStyle: 'dashed', bRadius: 0, bWidth: 3 },
+    'Handwritten': { tFont: 'Caveat', tBold: true, tSize: 70, tAlign: 'center', tDeco: 'wavy', iFont: 'Patrick Hand', iSize: 36, iBold: false, mType: 'box', mLook: 'hand', doneMark: 'scribble', bStyle: 'solid', bRadius: 26, bWidth: 4 },
+    'Ticket': { tFont: 'Bebas Neue', tBold: false, tSize: 70, tAlign: 'center', tDeco: 'bar', iFont: 'Space Mono', iBold: true, iSize: 28, mType: 'bullet', mLook: 'star', bStyle: 'zigzag', bWidth: 3 },
+    'Garden': { tFont: 'Playfair Display', tBold: true, tAlign: 'center', tDeco: 'underline', iFont: 'Lora', iBold: false, mType: 'bullet', mLook: 'flower', subLook: 'ring', bStyle: 'double', bRadius: 30, bWidth: 3 },
+    'Poster': { tFont: 'Anton', tBold: false, tSize: 80, tAlign: 'left', tDeco: 'box', iFont: 'Inter', iBold: true, iSize: 32, mType: 'box', mLook: 'shadow', bStyle: 'thickthin', bRadius: 0, bWidth: 3, divider: 'dotted' },
+  };
+  for (const k of Object.keys(PRESETS)) $('presets').add(new Option(k, k));
+  $('presets').addEventListener('change', (e) => {
+    const p = PRESETS[e.target.value]; e.target.value = '';
+    if (!p) return;
+    apply({ ...DEFAULTS, ...p, title: $('title').value });
+    changed(false);
+  });
+
+  // ---- drawing helpers ------------------------------------------------------------------------
+  function rr(g, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath(); g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function rng(seed) { let a = seed * 2654435761 >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  function wobbleBox(g, cx, cy, s, seed) {
+    const r = rng(seed + 1), h = s / 2, j = s * 0.07;
+    for (let pass = 0; pass < 2; pass++) {
+      const c = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => [cx + x + (r() - .5) * 2 * j, cy + y + (r() - .5) * 2 * j]);
+      g.beginPath(); g.moveTo(c[0][0], c[0][1]);
+      for (let i = 1; i <= 4; i++) {
+        const a = c[i - 1], b = c[i % 4];
+        g.quadraticCurveTo((a[0] + b[0]) / 2 + (r() - .5) * j * 2, (a[1] + b[1]) / 2 + (r() - .5) * j * 2, b[0], b[1]);
+      }
+      g.lineTo(c[0][0] + (r() - .5) * j, c[0][1] + (r() - .5) * j + j);
+      g.stroke();
+    }
+  }
+
+  function drawMarker(g, type, look, cx, cy, s, lw, done, doneMark, seed) {
+    g.save();
+    g.fillStyle = g.strokeStyle = '#000'; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round';
+    const h = s / 2;
+    if (type === 'box') {
+      switch (look) {
+        case 'square': g.lineJoin = 'miter'; g.strokeRect(cx - h, cy - h, s, s); break;
+        case 'rounded': rr(g, cx - h, cy - h, s, s, s * 0.28); g.stroke(); break;
+        case 'circle': g.beginPath(); g.arc(cx, cy, h, 0, Math.PI * 2); g.stroke(); break;
+        case 'diamond': { const d = h * 1.3; g.beginPath(); g.moveTo(cx, cy - d); g.lineTo(cx + d, cy); g.lineTo(cx, cy + d); g.lineTo(cx - d, cy); g.closePath(); g.stroke(); break; }
+        case 'double': {
+          g.lineJoin = 'miter'; g.strokeRect(cx - h, cy - h, s, s);
+          const k = lw * 2.4; g.lineWidth = Math.max(1, lw * 0.7); g.strokeRect(cx - h + k, cy - h + k, s - 2 * k, s - 2 * k); break;
+        }
+        case 'hand': wobbleBox(g, cx, cy, s, seed); break;
+        case 'bracket': {
+          const a = s * 0.32; g.lineJoin = 'miter'; g.lineCap = 'butt'; g.beginPath();
+          g.moveTo(cx - h + a, cy - h); g.lineTo(cx - h, cy - h); g.lineTo(cx - h, cy + h); g.lineTo(cx - h + a, cy + h);
+          g.moveTo(cx + h - a, cy - h); g.lineTo(cx + h, cy - h); g.lineTo(cx + h, cy + h); g.lineTo(cx + h - a, cy + h); g.stroke(); break;
+        }
+        case 'shadow': {
+          const o = lw * 1.8; g.fillRect(cx - h + o, cy - h + o, s, s);
+          g.fillStyle = '#fff'; g.fillRect(cx - h, cy - h, s, s); g.lineJoin = 'miter'; g.strokeRect(cx - h, cy - h, s, s); break;
+        }
+      }
+      if (done) {
+        g.fillStyle = g.strokeStyle = '#000'; g.lineCap = 'round'; g.lineJoin = 'round';
+        if (doneMark === 'check') {
+          g.lineWidth = lw * 1.5; g.beginPath(); g.moveTo(cx - h * .55, cy + h * .05); g.lineTo(cx - h * .1, cy + h * .6); g.lineTo(cx + h * 1.05, cy - h * 1.0); g.stroke();
+        } else if (doneMark === 'cross') {
+          g.lineWidth = lw * 1.3; g.beginPath(); g.moveTo(cx - h * .6, cy - h * .6); g.lineTo(cx + h * .6, cy + h * .6); g.moveTo(cx + h * .6, cy - h * .6); g.lineTo(cx - h * .6, cy + h * .6); g.stroke();
+        } else if (doneMark === 'fill') {
+          if (look === 'circle') { g.beginPath(); g.arc(cx, cy, h * .55, 0, Math.PI * 2); g.fill(); }
+          else if (look === 'diamond') { const d = h * .7; g.beginPath(); g.moveTo(cx, cy - d); g.lineTo(cx + d, cy); g.lineTo(cx, cy + d); g.lineTo(cx - d, cy); g.fill(); }
+          else g.fillRect(cx - h * .55, cy - h * .55, h * 1.1, h * 1.1);
+        } else {
+          g.beginPath(); g.rect(cx - h, cy - h, s, s); g.clip();
+          g.lineWidth = Math.max(1.5, lw * .9); g.beginPath();
+          for (const t of [-.9, -.45, 0, .45, .9]) { g.moveTo(cx + h * (t - .6), cy + h * .8); g.lineTo(cx + h * (t + .6), cy - h * .8); }
+          g.stroke();
+        }
+      }
+    } else {
+      switch (look) {
+        case 'dot': g.beginPath(); g.arc(cx, cy, s * .3, 0, Math.PI * 2); g.fill(); break;
+        case 'ring': g.beginPath(); g.arc(cx, cy, s * .34, 0, Math.PI * 2); g.stroke(); break;
+        case 'square': g.fillRect(cx - s * .27, cy - s * .27, s * .54, s * .54); break;
+        case 'diamond': { const d = s * .4; g.beginPath(); g.moveTo(cx, cy - d); g.lineTo(cx + d, cy); g.lineTo(cx, cy + d); g.lineTo(cx - d, cy); g.fill(); break; }
+        case 'dash': g.lineWidth = Math.max(lw, s * .16); g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx - s * .4, cy); g.lineTo(cx + s * .4, cy); g.stroke(); break;
+        case 'star': {
+          g.beginPath();
+          for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? s * .2 : s * .5; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+          g.closePath(); g.fill(); break;
+        }
+        case 'arrow': g.beginPath(); g.moveTo(cx - s * .28, cy - s * .36); g.lineTo(cx + s * .4, cy); g.lineTo(cx - s * .28, cy + s * .36); g.closePath(); g.fill(); break;
+        case 'flower':
+          for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; g.beginPath(); g.arc(cx + Math.cos(a) * s * .27, cy + Math.sin(a) * s * .27, s * .19, 0, Math.PI * 2); g.fill(); }
+          g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, s * .1, 0, Math.PI * 2); g.fill(); break;
+        case 'heart': {
+          const k = s * .5 / 17; g.beginPath();
+          for (let i = 0; i <= 48; i++) { const t = i / 48 * Math.PI * 2; const x = 16 * Math.sin(t) ** 3, y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); g[i ? 'lineTo' : 'moveTo'](cx + x * k, cy + y * k + s * .04); }
+          g.closePath(); g.fill(); break;
+        }
+      }
+    }
+    g.restore();
+  }
+
+  function drawBorder(g, S, x, y, w, h) {   // (x, y, w, h) is the outer box
+    const bw = S.bWidth, R = S.bRadius, st = S.bStyle;
+    g.save(); g.strokeStyle = '#000'; g.lineWidth = bw; g.lineJoin = 'round';
+    const ring = (inset, r, lw) => { g.lineWidth = lw; rr(g, x + inset, y + inset, w - 2 * inset, h - 2 * inset, r); g.stroke(); };
+    if (st === 'solid') ring(bw / 2, R, bw);
+    else if (st === 'dashed') { g.setLineDash([bw * 3.5, bw * 2.5]); ring(bw / 2, R, bw); }
+    else if (st === 'dotted') { g.setLineDash([0.01, bw * 2.2]); g.lineCap = 'round'; ring(bw / 2, R, bw); }
+    else if (st === 'double') { ring(bw / 2, R, bw); ring(bw * 2.5, Math.max(0, R - bw * 2), bw); }
+    else if (st === 'thickthin') { ring(bw, R, bw * 2); ring(bw * 3.4, Math.max(0, R - bw * 2.4), Math.max(1, bw * .5)); }
+    else if (st === 'rules') {
+      g.beginPath(); g.moveTo(x, y + bw / 2); g.lineTo(x + w, y + bw / 2); g.moveTo(x, y + h - bw / 2); g.lineTo(x + w, y + h - bw / 2); g.stroke();
+    } else if (st === 'scallop' || st === 'zigzag') {
+      const e = borderExtent(S);                       // line rectangle; the bumps go outward from it
+      const X = x + e, Y = y + e, W = w - 2 * e, H = h - 2 * e;
+      const target = Math.max(5, bw * 2.5) * 2, nx = Math.max(1, Math.round(W / target)), ny = Math.max(1, Math.round(H / target));
+      g.beginPath();
+      if (st === 'scallop') {
+        const sx = W / nx, sy = H / ny;
+        g.moveTo(X, Y);
+        for (let i = 0; i < nx; i++) g.arc(X + (i + .5) * sx, Y, sx / 2, Math.PI, 0);
+        for (let i = 0; i < ny; i++) g.arc(X + W, Y + (i + .5) * sy, sy / 2, -Math.PI / 2, Math.PI / 2);
+        for (let i = 0; i < nx; i++) g.arc(X + W - (i + .5) * sx, Y + H, sx / 2, 0, Math.PI);
+        for (let i = 0; i < ny; i++) g.arc(X, Y + H - (i + .5) * sy, sy / 2, Math.PI / 2, Math.PI * 1.5);
+      } else {
+        const a = Math.max(5, bw * 2.2);
+        const edge = (px, py, qx, qy, nx_, ny_, n) => {
+          for (let i = 0; i < n; i++) {
+            g.lineTo(px + (qx - px) * (i + .5) / n + nx_ * a, py + (qy - py) * (i + .5) / n + ny_ * a);
+            g.lineTo(px + (qx - px) * (i + 1) / n, py + (qy - py) * (i + 1) / n);
+          }
+        };
+        g.moveTo(X, Y);
+        edge(X, Y, X + W, Y, 0, -1, nx); edge(X + W, Y, X + W, Y + H, 1, 0, ny);
+        edge(X + W, Y + H, X, Y + H, 0, 1, nx); edge(X, Y + H, X, Y, -1, 0, ny);
+      }
+      g.closePath(); g.stroke();
+    }
+    g.restore();
+  }
+  // space the border takes inside the outer margin, on each side
+  function borderExtent(S) {
+    const bw = S.bWidth;
+    switch (S.bStyle) {
+      case 'none': return 0;
+      case 'double': return bw * 3.5;
+      case 'thickthin': return bw * 4;
+      case 'scallop': return Math.max(5, bw * 2.5) * 1.5 + bw;
+      case 'zigzag': return Math.max(5, bw * 2.2) + bw;
+      default: return bw;
+    }
+  }
+
+  // ---- layout and drawing ---------------------------------------------------------------------
+  function wrap(m, text, width) {
+    const out = [];
+    let cur = '';
+    for (let word of text.split(/\s+/).filter(Boolean)) {
+      while (m.measureText(word).width > width && word.length > 1) {         // a word wider than the line
+        if (cur) { out.push(cur); cur = ''; }
+        let n = word.length - 1;
+        while (n > 1 && m.measureText(word.slice(0, n)).width > width) n--;
+        out.push(word.slice(0, n)); word = word.slice(n);
+      }
+      const t = cur ? cur + ' ' + word : word;
+      if (cur && m.measureText(t).width > width) { out.push(cur); cur = word; } else cur = t;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function build(S) {
+    const m = document.createElement('canvas').getContext('2d');
+    const ops = [];
+    const M = S.bMargin, ext = borderExtent(S), rules = S.bStyle === 'rules';
+    const sideT = rules ? 0 : ext, pad = S.bPad;
+    const cx0 = M + sideT + pad, cw = DOTS - 2 * cx0;
+    const top = M + ext + pad;
+    let y = top;
+    const text = (g, t, x, yy, th) => {
+      g.fillText(t, x, yy);
+      if (th > 0) { g.lineWidth = th; g.lineJoin = 'round'; g.strokeText(t, x, yy); }
+    };
+
+    // title
+    const title = S.title.replace(/\s+/g, ' ').trim();
+    if (title) {
+      m.font = fontStr(S.tFont, S.tSize, S.tBold);
+      const dp = (S.tDeco === 'bar' || S.tDeco === 'box') ? S.tSize * 0.32 : 0;
+      const lines = wrap(m, title, cw - 2 * dp - (S.tDeco === 'box' ? S.tSize * 0.1 : 0));
+      const lh = S.tSize * 1.12, blockH = lines.length * lh + 2 * dp, y0 = y;
+      ops.push((g) => {
+        if (S.tDeco === 'bar') { g.fillStyle = '#000'; g.fillRect(cx0, y0, cw, blockH); }
+        if (S.tDeco === 'box') { g.strokeStyle = '#000'; g.lineWidth = Math.max(2, S.tSize * 0.07); rr(g, cx0 + g.lineWidth / 2, y0 + g.lineWidth / 2, cw - g.lineWidth, blockH - g.lineWidth, Math.min(S.bRadius, 20)); g.stroke(); }
+        g.font = fontStr(S.tFont, S.tSize, S.tBold); g.textBaseline = 'alphabetic';
+        g.fillStyle = g.strokeStyle = S.tDeco === 'bar' ? '#fff' : '#000';
+        g.textAlign = S.tAlign;
+        lines.forEach((ln, i) => {
+          const x = S.tAlign === 'center' ? cx0 + cw / 2 : cx0 + dp;
+          text(g, ln, x, y0 + dp + i * lh + S.tSize * 0.86, S.tThick);
+        });
+        g.textAlign = 'left';
+      });
+      y += blockH;
+      const lw = Math.max(2, S.tSize * 0.06);
+      if (['underline', 'double', 'wavy'].includes(S.tDeco)) {
+        const uy = y + S.tSize * 0.1, extra = S.tDeco === 'double' ? lw * 3.4 : S.tDeco === 'wavy' ? lw * 3 : lw;
+        ops.push((g) => {
+          g.strokeStyle = '#000'; g.lineWidth = lw; g.lineCap = 'round';
+          g.beginPath();
+          if (S.tDeco === 'wavy') {
+            const amp = lw * 1.1, per = Math.max(10, S.tSize * 0.4);
+            for (let x = 0; x <= cw; x += 2) { const yy = uy + lw * 1.5 + Math.sin(x / per * Math.PI * 2) * amp; g[x ? 'lineTo' : 'moveTo'](cx0 + x, yy); }
+          } else {
+            g.moveTo(cx0, uy + lw / 2); g.lineTo(cx0 + cw, uy + lw / 2);
+            if (S.tDeco === 'double') { g.moveTo(cx0, uy + lw * 2.7); g.lineTo(cx0 + cw, uy + lw * 2.7); }
+          }
+          g.stroke();
+        });
+        y += S.tSize * 0.1 + extra;
+      }
+      y += S.tGap;
+    }
+
+    // items
+    const fs = S.iSize, markerBase = fs * 0.82 * S.mScale, gap = fs * 0.4;
+    const lh = fs * S.lineSp;
+    m.font = fontStr(S.iFont, fs, S.iBold);
+    let first = true, seed = 0;
+    for (const it of items) {
+      const t = it.text.replace(/\s+/g, ' ').trim();
+      if (!t) continue;
+      const level = it.level, x0 = cx0 + level * S.indent, tx = x0 + markerBase + gap;
+      m.font = fontStr(S.iFont, fs, S.iBold);
+      const lines = wrap(m, t, Math.max(40, cx0 + cw - tx));
+      if (!first) {
+        const g2 = S.itemGap + (level === 0 ? S.groupGap : 0), yy = y;
+        if (level === 0 && S.divider !== 'none') {
+          const dy = yy + g2 / 2;
+          ops.push((g) => {
+            g.strokeStyle = '#000'; g.lineWidth = S.divider === 'dotted' ? 3 : 2; g.lineCap = 'round';
+            g.setLineDash(S.divider === 'dotted' ? [0.01, 8] : S.divider === 'dashed' ? [16, 9] : []);
+            g.beginPath(); g.moveTo(cx0, dy); g.lineTo(cx0 + cw, dy); g.stroke(); g.setLineDash([]);
+          });
+        }
+        y += g2;
+      }
+      first = false;
+      const y0 = y, id = seed++;
+      ops.push((g) => {
+        const subOn = level > 0, look = subOn && S.subLook !== 'same' ? S.subLook : S.mLook;
+        const s = markerBase * (subOn ? S.subScale : 1);
+        const base = y0 + lh / 2 + fs * 0.33;
+        drawMarker(g, S.mType, look, x0 + markerBase / 2, base - fs * 0.3, s, S.mLine * (subOn ? Math.max(.7, S.subScale) : 1), it.done, S.doneMark, id * 7 + 3);
+        g.font = fontStr(S.iFont, fs, S.iBold); g.textBaseline = 'alphabetic'; g.fillStyle = g.strokeStyle = '#000'; g.textAlign = 'left';
+        lines.forEach((ln, i) => {
+          const by = y0 + i * lh + lh / 2 + fs * 0.33;
+          text(g, ln, tx, by, S.iThick);
+          if (it.done && S.strike) {
+            g.lineWidth = Math.max(2, fs * 0.07); g.lineCap = 'butt'; g.beginPath();
+            g.moveTo(tx - 2, by - fs * 0.3); g.lineTo(tx + g.measureText(ln).width + 2, by - fs * 0.3); g.stroke();
+          }
+        });
+      });
+      y += lines.length * lh;
+    }
+    if (y === top) return null;
+
+    const H = Math.ceil(y + pad + ext + M);
+    const cv = document.createElement('canvas'); cv.width = DOTS; cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, H);
+    if (S.bStyle !== 'none') drawBorder(g, S, M, M, DOTS - 2 * M, H - 2 * M);
+    for (const op of ops) { g.save(); op(g); g.restore(); }
+
+    // 1-bit, exactly what the printer gets
+    const img = g.getImageData(0, 0, DOTS, H), d = img.data, bits = new Uint8Array(DOTS * H);
+    for (let i = 0; i < bits.length; i++) {
+      const dark = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) < 150;
+      bits[i] = dark ? 1 : 0;
+      const v = dark ? 0 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return { canvas: cv, bits, h: H };
+  }
+
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  // ---- render ---------------------------------------------------------------------------------
+  let current = null, token = 0;
+  async function render() {
+    const my = ++token, S = collect();
+    if (document.fonts) {
+      try {
+        await Promise.all([document.fonts.load(fontStr(S.tFont, S.tSize, S.tBold), 'Ag'), document.fonts.load(fontStr(S.iFont, S.iSize, S.iBold), 'Ag')]);
+      } catch {}
+    }
+    if (my !== token) return;
+    const res = build(S);
+    current = res;
+    const cv = $('cv');
+    if (!res) {
+      cv.width = DOTS; cv.height = 120;
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, 120);
+      g.fillStyle = '#999'; g.font = '28px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('Add a title or an item', DOTS / 2, 70);
+      $('print').disabled = true; $('stats').textContent = ''; $('error').textContent = '';
+      return;
+    }
+    cv.width = DOTS; cv.height = res.h;
+    cv.getContext('2d').drawImage(res.canvas, 0, 0);
+    const tooLong = res.h > MAX_ROWS;
+    $('print').disabled = tooLong;
+    $('error').textContent = tooLong ? `This is ${(res.h / 8).toFixed(0)} mm long; the printer limit is about ${MAX_ROWS / 8 | 0} mm. Shorten the list or the text size.` : '';
+    $('stats').textContent = `${DOTS} × ${res.h} dots · about ${(res.h / 8).toFixed(0)} mm of paper · exactly what prints (1-bit)`;
+  }
+
+  let timer;
+  function changed(rebuildEditor, focusIdx, caretEnd) {
+    save();
+    if (rebuildEditor) renderItems(focusIdx, caretEnd);
+    clearTimeout(timer); timer = setTimeout(render, 90);
+  }
+
+  // ---- list editor ----------------------------------------------------------------------------
+  const itemsEl = $('items');
+  function renderItems(focusIdx, caretEnd) {
+    itemsEl.replaceChildren();
+    items.forEach((it, i) => {
+      const row = document.createElement('div');
+      row.className = 'item'; row.style.marginLeft = it.level * 26 + 'px';
+      const done = document.createElement('input'); done.type = 'checkbox'; done.checked = it.done; done.title = 'Print as done';
+      done.addEventListener('change', () => { items[i].done = done.checked; changed(false); });
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.value = it.text; inp.autocomplete = 'off'; inp.placeholder = it.level ? 'Sub-item' : 'Item'; inp.dataset.i = i;
+      inp.addEventListener('input', () => { items[i].text = inp.value; changed(false); });
+      inp.addEventListener('keydown', (e) => onKey(e, i, inp));
+      row.append(done, inp);
+      for (const [label, title, fn] of [
+        ['←', 'Outdent', () => setLevel(i, items[i].level - 1)],
+        ['→', 'Indent (make a sub-item)', () => setLevel(i, items[i].level + 1)],
+        ['↑', 'Move up', () => move(i, -1)],
+        ['↓', 'Move down', () => move(i, 1)],
+        ['×', 'Remove', () => remove(i)],
+      ]) {
+        const b = document.createElement('button'); b.textContent = label; b.title = title; b.tabIndex = -1; b.addEventListener('click', fn); row.appendChild(b);
+      }
+      itemsEl.appendChild(row);
+    });
+    if (focusIdx != null) {
+      const el = itemsEl.querySelector(`input[data-i="${focusIdx}"]`);
+      if (el) { el.focus(); if (caretEnd) el.setSelectionRange(el.value.length, el.value.length); }
+    }
+  }
+  function onKey(e, i, inp) {
+    if (e.key === 'Enter') {
+      e.preventDefault(); items.splice(i + 1, 0, { text: '', level: items[i].level, done: false }); changed(true, i + 1);
+    } else if (e.key === 'Tab') {
+      e.preventDefault(); setLevel(i, items[i].level + (e.shiftKey ? -1 : 1), true);
+    } else if (e.key === 'Backspace' && inp.value === '' && items.length > 1) {
+      e.preventDefault();
+      if (items[i].level > 0) setLevel(i, items[i].level - 1, true); else remove(i, true);
+    } else if (e.key === 'ArrowUp' && i > 0) {
+      e.preventDefault(); itemsEl.querySelector(`input[data-i="${i - 1}"]`).focus();
+    } else if (e.key === 'ArrowDown' && i < items.length - 1) {
+      e.preventDefault(); itemsEl.querySelector(`input[data-i="${i + 1}"]`).focus();
+    }
+  }
+  function fixLevels() {
+    items[0].level = 0;
+    for (let k = 1; k < items.length; k++) items[k].level = Math.min(items[k].level, items[k - 1].level + 1);
+  }
+  function setLevel(i, level, refocus) {
+    items[i].level = Math.min(MAX_LEVEL, Math.max(0, level));
+    fixLevels();
+    changed(true, refocus ? i : null);
+  }
+  function move(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    fixLevels(); changed(true, j);
+  }
+  function remove(i, focusPrev) {
+    items.splice(i, 1);
+    if (!items.length) items.push({ text: '', level: 0, done: false });
+    fixLevels(); changed(true, focusPrev ? Math.max(0, i - 1) : null, focusPrev);
+  }
+  $('add').addEventListener('click', () => { items.push({ text: '', level: 0, done: false }); changed(true, items.length - 1); });
+  $('addSub').addEventListener('click', () => {
+    items.push({ text: '', level: Math.min(MAX_LEVEL, items[items.length - 1].level + 1), done: false }); changed(true, items.length - 1);
+  });
+  $('clear').addEventListener('click', () => {
+    if ((items.some((i) => i.text.trim()) || $('title').value) && !confirm('Clear the title and the whole list?')) return;
+    items = [{ text: '', level: 0, done: false }]; $('title').value = ''; changed(true, 0);
+  });
+
+  document.addEventListener('input', (e) => { if (e.target.closest('#g-title, #g-rest')) { if (e.target.id === 'mType') fillLooks(); changed(false); } });
+  document.addEventListener('change', (e) => { if (e.target.closest('#g-title, #g-rest')) { if (e.target.id === 'mType') fillLooks(); changed(false); } });
+
+  // ---- printer --------------------------------------------------------------------------------
+  async function refreshPrinter() {
+    const chip = $('printer');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      chip.textContent = st.found && st.writable ? 'Printer ready' : st.message;
+      chip.dataset.kind = st.found && st.writable ? 'ok' : 'warn';
+    } catch { chip.textContent = 'Server not reachable'; chip.dataset.kind = 'warn'; }
+  }
+  function setStatus(msg, kind) { $('status').textContent = msg; $('status').dataset.kind = kind || ''; }
+
+  $('print').addEventListener('click', async () => {
+    const res = current;
+    if (!res) return;
+    if (res.h > 4800 && !confirm(`This print is ${(res.h / 8 / 10).toFixed(0)} cm long. Print it?`)) return;
+    $('print').disabled = true; setStatus('Sending…');
+    try {
+      const r = await fetch('/api/print', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ width: DOTS, height: res.h, data: packBits(res.bits, DOTS, res.h), cutMarginMm: CUT_MARGIN_MM, long: res.h > LONG_ROWS }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setStatus('Sent to printer.', 'ok'); else setStatus(j.error || 'Print failed', 'error');
+    } catch { setStatus('Could not reach the server.', 'error'); }
+    $('print').disabled = false; refreshPrinter();
+  });
+
+  buildUI();
+  load();
+  renderItems();
+  render();
+  refreshPrinter();
+  if (document.fonts) document.fonts.ready.then(() => { token++; render(); });
+  </script>
+</body>
+</html>

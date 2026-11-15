@@ -154,7 +154,7 @@
         <button id="addBar" title="Add a Code 128 barcode">║ Barcode</button>
         <button id="addCrunch" title="A filter layer that crunches the dots of everything below it, inside its box">▒ Crunch</button>
       </div>
-      <input type="file" id="fileImage" accept="image/*" multiple hidden>
+      <input type="file" id="fileImage" accept="image/*,.svg" multiple hidden>
     </section>
     <section style="flex:1;display:flex;flex-direction:column;min-height:0;border-bottom:0;padding-bottom:4px">
       <h2>Layers <span class="grow"></span><span id="layerCount" style="text-transform:none;letter-spacing:0"></span></h2>
@@ -1667,7 +1667,44 @@
       scale: 1, sx: 1, sy: 1, flipX: false, flipY: false, crop: { l: 0, t: 0, r: 0, b: 0 }, mask: 'none', maskRound: 12, tone: defaultTone() };
   }
   const MAX_IMAGE_SIDE = 4000;
+  // SVG: browsers draw an <svg> with no width/height as 300x150, ignore a missing xmlns and turn currentColor into whatever the page
+  // colour is, so the text is fixed up first (size from width/height/viewBox, black currentColor) and drawn once, sharp, onto a
+  // transparent PNG sized for the page, so scaling it up later stays crisp
+  const isSvgFile = f => /svg/.test(f.type) || /\.svgz?$/i.test(f.name || '');
+  async function rasterizeSvg(text) {
+    const dom = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'image/svg+xml'), svg = dom.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== 'svg' || dom.querySelector('parsererror')) throw new Error('not a valid SVG file');
+    if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    if (!svg.getAttribute('xmlns:xlink')) svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    const len = v => { const m = /^\s*([\d.]+)\s*(px|pt|pc|mm|cm|in)?\s*$/i.exec(v || ''); return m ? parseFloat(m[1]) * ({ pt: 4 / 3, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 }[(m[2] || '').toLowerCase()] || 1) : 0; };
+    let w = len(svg.getAttribute('width')), h = len(svg.getAttribute('height'));
+    const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {   // the viewBox gives the shape when width or height is missing or a percentage
+      if (!w && !h) { w = vb[2]; h = vb[3]; } else if (!w) w = h * vb[2] / vb[3]; else if (!h) h = w * vb[3] / vb[2];
+    }
+    if (!w || !h) {   // no sizes at all: measure the drawing itself
+      const probe = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      probe.style.cssText = 'position:absolute;visibility:hidden;left:-9999px'; probe.innerHTML = svg.innerHTML;
+      document.body.appendChild(probe);
+      try { const b = probe.getBBox(); if (b.width > 0 && b.height > 0) { svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.width} ${b.height}`); w = b.width; h = b.height; } } finally { probe.remove(); }
+    }
+    if (!w || !h) throw new Error('this SVG has no size and nothing to draw');
+    const k = Math.min(MAX_IMAGE_SIDE / Math.max(w, h), Math.max(2000 / Math.max(w, h), 1)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    svg.setAttribute('width', cw); svg.setAttribute('height', ch);
+    if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    if (!svg.getAttribute('color')) svg.setAttribute('color', '#000');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    try {
+      const img = await loadImg(url), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+      return c.toDataURL('image/png');
+    } finally { URL.revokeObjectURL(url); }
+  }
   async function readImageFile(file) {
+    if (isSvgFile(file)) {
+      const src = await rasterizeSvg(await file.text());
+      return { src, img: await loadImg(src) };
+    }
     const src = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
     let img = await loadImg(src), out = src;
     const big = Math.max(img.naturalWidth, img.naturalHeight);
@@ -1681,7 +1718,7 @@
     return { src: out, img };
   }
   async function addImages(files, at) {
-    files = [...files].filter(f => f.type.startsWith('image/'));
+    files = [...files].filter(f => f.type.startsWith('image/') || isSvgFile(f));
     if (!files.length) return;
     checkpoint();
     let n = 0, last = null;
@@ -1731,6 +1768,7 @@
     const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
     if (files.length) { e.preventDefault(); addImages(files); return; }
     const t = e.clipboardData.getData('text/plain');
+    if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg[\s>]/i.test(t)) { e.preventDefault(); addImages([new File([t], 'Pasted SVG.svg', { type: 'image/svg+xml' })]); return; }
     if (t) { e.preventDefault(); addLayer(newText({ text: t.slice(0, 2000) })); }
   });
 

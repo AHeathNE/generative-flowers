@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layout Designer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- the poster maker's and checklist designer's web fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Comic+Relief:wght@400;700&family=Inter:wght@400;700;900&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Patrick+Hand&family=Permanent+Marker&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&family=Special+Elite&display=swap" rel="stylesheet">
+  <!-- extra display faces; a separate request so one bad name can't take the others down -->
+  <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Archivo+Black&family=Bungee&family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display&family=Fredoka:wght@400;700&family=IBM+Plex+Mono:wght@400;700&family=Monoton&family=Oswald:wght@400;700&family=Pacifico&family=Rock+Salt&family=Rubik+Mono+One&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], input[type=text], input[type=search], textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button:disabled, select:disabled, textarea:disabled, input:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    /* wide screens: the page itself never scrolls; the tools and the (long) canvas each scroll in their own column */
+    @media (min-width: 821px) {
+      body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+      header { position: static; flex: none; }
+      .wrap { flex: 1; min-height: 0; width: 100%; padding-bottom: 16px; grid-template-rows: minmax(0, 1fr); }
+      .panel { height: 100%; overflow-y: auto; align-content: start; padding-right: 8px; overscroll-behavior: contain; }
+      #stage { position: static; height: 100%; max-height: none; }
+    }
+    .panel { display: grid; gap: 14px; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row.rng { flex-wrap: nowrap; }
+    .row.rng > label { width: 66px; flex: none; color: var(--muted); font-size: 13px; }
+    .row.rng input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
+    .row.rng select { flex: 1; min-width: 0; }
+    .val { color: var(--muted); font-size: 13px; min-width: 3.2em; text-align: right; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+    .hint kbd { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+    textarea { width: 100%; resize: vertical; min-height: 84px; margin-top: 6px; }
+    .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .sty { height: 42px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; border-radius: 8px; border: 2px solid var(--line); cursor: pointer; background: linear-gradient(135deg, #777 0 50%, #ddd 50% 100%); }
+    .sty.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+    .sty span { padding: 1px 6px; }
+    .s-black span { color: #000; }
+    .s-blackbg span { color: #000; background: #fff; }
+    .s-white span { color: #fff; }
+    .s-whitebg span { color: #fff; background: #000; }
+    .s-inv span { color: #fff; mix-blend-mode: difference; }
+    .s-invbg span { background: #fff; color: transparent; position: relative; }
+    .s-invbg span::after { content: attr(data-t); position: absolute; left: 6px; color: #fff; mix-blend-mode: difference; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+    .seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 6px 12px; }
+    .seg button:last-child { border-right: 0; }
+    /* font browser: every name is set in its own font */
+    #fontFilter { width: 100%; margin-top: 6px; }
+    #fontList { max-height: 270px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-top: 6px; }
+    .fg { position: sticky; top: 0; z-index: 1; background: #f1ebe5; color: var(--muted); font-size: 12px; padding: 3px 10px; border-bottom: 1px solid var(--line); }
+    .fo { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0e9e2; border-radius: 0; padding: 5px 10px; font-size: 21px; line-height: 1.25; background: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fo.on { background: var(--ink); color: #fff; }
+    .fo:hover:not(.on) { background: #f6f1ec; }
+    #fontNow { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    #fontNow b { color: var(--ink); }
+    #stage { display: flex; flex-direction: column; align-items: stretch; gap: 8px; position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 78px); overflow: auto; padding: 4px; }
+    @media (max-width: 820px) { #stage { position: static; max-height: 80vh; } }
+    #canvasBox { flex: none; margin: 0 auto; width: fit-content; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); line-height: 0; }
+    #cv { display: block; touch-action: none; cursor: default; }
+    #growBar { flex: none; margin: 0 auto; display: flex; gap: 8px; justify-content: center; padding-bottom: 14px; }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; flex: none; }
+    #previewWrap { position: fixed; inset: 0; background: #000b; display: none; align-items: flex-start; justify-content: center; z-index: 10; cursor: zoom-out; padding: 20px; overflow: auto; }
+    #previewWrap.on { display: flex; }
+    #pv { width: 576px; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.4); flex: none; }
+    #dropHint { position: fixed; inset: 0; z-index: 9; background: #2aa8ff22; border: 4px dashed #2aa8ff; display: none; pointer-events: none; }
+    #dropHint.on { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a>
+    <h1>Layout Designer</h1>
+    <button id="btnPrint" class="primary">Print</button>
+    <button id="btnUndo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+    <button id="btnRedo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+    <button id="btnOpen" title="Open a saved layout (.json)">Open…</button>
+    <input type="file" id="openFile" accept=".json,application/json" hidden>
+    <button id="btnSave" title="Save the layout, images included, as a file (Ctrl+S)">Save…</button>
+    <button id="btnExport">Export PNG</button>
+    <label title="Leave the paper out of the exported PNG so only your text and images remain" style="display:flex;gap:4px;align-items:center;font-size:13px"><input type="checkbox" id="pngClear"> Transparent</label>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="prChip" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <fieldset>
+        <legend>Add</legend>
+        <div class="row">
+          <button id="btnAddText" class="primary">+ Text</button>
+          <button id="btnAddImage" class="primary">+ Image…</button>
+          <input type="file" id="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="row">
+          <button id="btnDup" title="Ctrl+D">Duplicate</button>
+          <button id="btnDel" title="Delete">Delete</button>
+          <button id="front">Bring forward</button>
+          <button id="back">Send back</button>
+        </div>
+        <div class="hint">Images can also be dropped on the page or pasted (<kbd>Ctrl</kbd>+<kbd>V</kbd>). New things appear where you are looking.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Page (72 mm wide)</legend>
+        <div class="row">
+          <label>Length <input type="number" id="lenMm" min="10" max="1750" step="1" style="width:92px"> mm</label>
+          <span class="hint" id="lenInfo" style="margin:0"></span>
+        </div>
+        <div class="row">
+          <button id="grow50">+ 50 mm</button>
+          <button id="grow100">+ 100 mm</button>
+          <button id="trim" title="Cut the page just below the lowest thing on it">Trim to content</button>
+        </div>
+        <div class="row rng">
+          <label>Paper</label>
+          <select id="pageBg"><option value="#ffffff">White</option><option value="#000000">Black</option><option value="#808080">Grey</option></select>
+        </div>
+        <div class="row"><label><input type="checkbox" id="autoGrow" checked> Grow the page when something is dragged past the end</label></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Pages and cuts</legend>
+        <div class="row"><label><input type="checkbox" id="split"> Split into pages, cut between each</label></div>
+        <div id="splitOpts" hidden>
+          <div class="row">
+            <label>Page length
+              <select id="pageMm"><option>80</option><option>100</option><option>120</option><option selected>160</option><option>200</option><option>240</option><option value="custom">Custom…</option></select>
+            </label>
+            <label id="customWrap" hidden><input type="number" id="customMm" min="20" max="300" value="150" style="width:76px"> mm</label>
+          </div>
+          <div class="row"><button id="addPage">+ Add a page</button><span class="hint" id="pageInfo" style="margin:0"></span></div>
+          <div class="row">
+            <label><input type="checkbox" id="numbers" checked> Page numbers</label>
+            <select id="numFmt"><option value="slash">1 / 3</option><option value="word">Page 1 of 3</option><option value="dash">- 1 -</option></select>
+          </div>
+          <div class="row rng"><label>Num font</label>
+            <select id="numFont"><option>Space Mono</option><option>Inter</option><option>Playfair Display</option><option>Anton</option><option>Courier New</option><option>Georgia</option><option>Arial</option></select>
+          </div>
+          <div class="row rng"><label>Num size</label><input type="range" id="numSize" min="14" max="64" value="28"><span class="val" id="numSizeV"></span></div>
+          <div class="row rng"><label>Print</label><select id="printRange"></select></div>
+          <div class="hint">Each page prints as its own strip and is cut. The page number sits at the bottom of every page (the pale line marks its space), so keep your content above it. The page length snaps the page to whole pages.</div>
+        </div>
+      </fieldset>
+
+      <fieldset id="fsNone">
+        <legend>Selection</legend>
+        <div class="hint" style="margin:0">Click something on the page to edit it, or add text or an image.</div>
+      </fieldset>
+
+      <fieldset id="fsText" hidden>
+        <legend>Text</legend>
+        <textarea id="txt" placeholder="Type here. Enter starts a new line."></textarea>
+        <div class="row">
+          <button id="btnBreak" title="Insert a line break at the cursor">&crarr; Line break</button>
+          <button id="btnBreak2" title="Insert a blank line at the cursor">&crarr;&crarr; Blank line</button>
+        </div>
+        <div class="row rng"><label>Wrap at</label><input type="range" id="wrap" min="0" max="100" value="0"><span class="val" id="wrapV"></span></div>
+        <div class="hint" style="margin-top:2px">Wrap breaks long lines to that share of the page width. Off = only your own line breaks.</div>
+      </fieldset>
+
+      <fieldset id="fsStyle" hidden>
+        <legend>Style</legend>
+        <div class="styles" id="styles">
+          <div class="sty s-black"   data-s="black"><span>Black</span></div>
+          <div class="sty s-blackbg" data-s="blackbg"><span>Black / BG</span></div>
+          <div class="sty s-white"   data-s="white"><span>White</span></div>
+          <div class="sty s-whitebg" data-s="whitebg"><span>White / BG</span></div>
+          <div class="sty s-inv"     data-s="inv"><span>Invert</span></div>
+          <div class="sty s-invbg"   data-s="invbg"><span data-t="Invert / BG">Invert / BG</span></div>
+        </div>
+        <div class="hint">/ BG puts a solid box behind the letters. Invert flips whatever is behind the text, so it reads on images.</div>
+      </fieldset>
+
+      <fieldset id="fsFont" hidden>
+        <legend>Font</legend>
+        <div id="fontNow"></div>
+        <input type="search" id="fontFilter" placeholder="Filter fonts…" autocomplete="off">
+        <div id="fontList" role="listbox"></div>
+        <div class="row">
+          <input type="text" id="fontCustom" placeholder="Any installed font's name" style="flex:1;min-width:0">
+          <button id="btnFontAdd">Use</button>
+        </div>
+        <div class="row"><button id="btnLocal" hidden title="Ask the browser for every font installed on this computer">List all installed fonts…</button></div>
+        <div class="row rng"><label>Size</label><input type="range" id="size" min="8" max="600" value="80"><span class="val" id="sizeV"></span></div>
+        <div class="row rng"><label>Spacing</label><input type="range" id="track" min="-10" max="60" value="0"><span class="val" id="trackV"></span></div>
+        <div class="row rng"><label>Leading</label><input type="range" id="lead" min="70" max="200" value="115"><span class="val" id="leadV"></span></div>
+        <div class="row rng"><label>Padding</label><input type="range" id="pad" min="0" max="100" value="20"><span class="val" id="padV"></span></div>
+        <div class="row">
+          <span class="seg"><button id="bold"><b>B</b></button><button id="italic"><i>I</i></button><button id="upper">AA</button></span>
+          <span class="seg">
+            <button id="aL" title="Align left">&#9664;</button><button id="aC" title="Centre">&#9776;</button><button id="aR" title="Align right">&#9654;</button>
+          </span>
+        </div>
+      </fieldset>
+
+      <fieldset id="fsImage" hidden>
+        <legend>Image</legend>
+        <div class="row rng"><label>Width</label><input type="range" id="iw" min="16" max="1152" value="400"><span class="val" id="iwV"></span></div>
+        <div class="row rng"><label>Bright</label><input type="range" id="bright" min="-60" max="60" value="0"><span class="val" id="brightV"></span></div>
+        <div class="row rng"><label>Contrast</label><input type="range" id="contrast" min="50" max="250" value="100"><span class="val" id="contrastV"></span></div>
+        <div class="row">
+          <label><input type="checkbox" id="invert"> Invert</label>
+          <button id="fitW">Fit to page width</button>
+        </div>
+        <div class="hint">Drag the corner dot to resize. The picture keeps its proportions.</div>
+      </fieldset>
+
+      <fieldset id="fsXform" hidden>
+        <legend>Position</legend>
+        <div class="row rng"><label>Rotate</label><input type="range" id="rot" min="-180" max="180" value="0"><span class="val" id="rotV"></span></div>
+        <div class="row"><button id="centre">Centre across the page</button><button id="rot0">Reset rotation</button></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Print (Epson POS, 80 mm)</legend>
+        <div class="row rng"><label>Dither</label><select id="dither"></select></div>
+        <div class="row rng"><label>Lighten</label><input type="range" id="lighten" min="0" max="100" value="30"><span class="val" id="lightenV"></span></div>
+        <div class="hint" style="margin:0 0 6px">The thermal head spreads its dots, so mid-greys print darker than on screen. Lighten lifts them; pure black and white are not changed.</div>
+        <div class="row"><button id="btnPreview">Preview print</button><span class="hint" id="prInfo" style="margin:0"></span></div>
+      </fieldset>
+
+      <div class="hint">Drag to move · drag the corner dot to resize · <kbd>Dbl-click</kbd> text to edit · arrows nudge (<kbd>Shift</kbd> = 10 dots) · <kbd>Del</kbd> removes · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes · <kbd>Ctrl</kbd>+<kbd>S</kbd> saves</div>
+    </div>
+
+    <div id="stage">
+      <div class="row" style="justify-content:center;margin:0 0 2px;flex:none">
+        <label>Preview shows
+          <select id="viewMode" title="You can edit in every mode. Export PNG saves the plain design.">
+            <option value="design">The design</option>
+            <option value="dots">Print dots (dithered)</option>
+          </select>
+        </label>
+        <button id="zoomFit" title="Fit the page to the window's width">Fit</button>
+        <label style="gap:2px"><input type="number" id="zoomVal" min="20" max="400" step="5" style="width:66px" title="Zoom: a percentage of the real print dots (Ctrl + scroll also works)"><span class="val" style="min-width:0">%</span></label>
+      </div>
+      <div id="canvasBox"><canvas id="cv" width="576" height="1200"></canvas></div>
+      <div id="growBar"><button id="grow50b">+ 50 mm longer</button><button id="grow100b">+ 100 mm longer</button></div>
+      <div id="stageBar"></div>
+    </div>
+  </div>
+
+  <div id="previewWrap" title="Click to close"><canvas id="pv"></canvas></div>
+  <div id="dropHint"></div>
+
+<script src="../illustrated-printer/dither.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), mainCtx = cv.getContext('2d');
+  const meas = document.createElement('canvas').getContext('2d');   // for measuring text, independent of what is being drawn on
+  const W = 576, MAX_ROWS = 14000, LONG_ROWS = 2400, MIN_ROWS = 80, CUT_MARGIN_MM = 9, BOTTOM_PAD = 24;
+  const STYLES = ['black', 'blackbg', 'white', 'whitebg', 'inv', 'invbg'];
+  const TEXT_KEYS = ['text', 'x', 'y', 'size', 'style', 'font', 'bold', 'italic', 'upper', 'align', 'track', 'lead', 'pad', 'rot', 'wrap'];
+  const IMAGE_KEYS = ['x', 'y', 'w', 'rot', 'bright', 'contrast', 'invert'];
+
+  let items = [];
+  let sel = null;
+  let nextId = 1;
+  let dirty = false;
+  let pageBg = '#ffffff';
+
+  const num = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+  function setStatus(msg, kind) {
+    const s = $('status'); s.textContent = msg || ''; if (kind) s.dataset.kind = kind; else delete s.dataset.kind;
+  }
+
+  // ---------- fonts ----------
+  // the poster maker's fonts first, then the Tippity Type set (as in the specimen printer), web fonts, and whatever is installed
+  const POSTER_FONTS = ['Inter', 'Anton', 'Playfair Display', 'Space Mono', 'Impact', 'Georgia', 'Courier New', 'Arial'];
+  const WEB_FONTS = ['Abril Fatface', 'Archivo Black', 'Bebas Neue', 'Bungee', 'Caveat', 'Comic Relief', 'Courier Prime', 'DM Serif Display',
+    'Fredoka', 'IBM Plex Mono', 'Lora', 'Monoton', 'Oswald', 'Pacifico', 'Patrick Hand', 'Permanent Marker', 'Rock Salt', 'Rubik Mono One',
+    'Special Elite', 'VT323'];
+  const SYSTEM_CANDIDATES = ['Arial Rounded MT Bold', 'Baskerville', 'Baskerville Old Face', 'Bauhaus 93', 'Bodoni MT', 'Bookman Old Style',
+    'Bradley Hand ITC', 'Brush Script MT', 'Calibri', 'Cambria', 'Cantarell', 'Century Schoolbook', 'Comic Sans MS', 'Consolas', 'Cooper Black',
+    'Copperplate Gothic Bold', 'DejaVu Sans', 'DejaVu Sans Mono', 'DejaVu Serif', 'Didot', 'Fira Sans', 'Futura', 'Garamond', 'Gill Sans',
+    'Helvetica', 'Helvetica Neue', 'Lato', 'Liberation Mono', 'Liberation Sans', 'Liberation Serif', 'Lucida Console', 'Menlo', 'Monaco',
+    'Noto Sans', 'Noto Serif', 'Open Sans', 'Optima', 'Palatino', 'Palatino Linotype', 'Rockwell', 'Roboto', 'Segoe UI', 'Tahoma',
+    'Times New Roman', 'Trebuchet MS', 'Ubuntu', 'Ubuntu Mono', 'Verdana'];
+  const clean = s => String(s).replace(/["'\\;{}<>]/g, '').trim().slice(0, 80);
+  const fontStr = it => `${it.italic ? 'italic ' : ''}${it.bold ? '700 ' : '400 '}${it.size}px "${clean(it.font)}", sans-serif`;
+  const labels = new Map();         // family -> shown name
+  let fontGroups = [];              // [{label, fonts: [{family, label}]}]
+
+  function systemFontAvailable(name) {
+    const g = document.createElement('canvas').getContext('2d'), test = 'mmmmmmmmwwwlli0O@';
+    for (const base of ['monospace', 'serif', 'sans-serif']) {
+      g.font = `72px ${base}`; const w0 = g.measureText(test).width;
+      g.font = `72px "${name}", ${base}`;
+      if (g.measureText(test).width !== w0) return true;
+    }
+    return false;
+  }
+  function addFontToGroup(label, family, display) {
+    if (!family) return;
+    let g = fontGroups.find(x => x.label === label);
+    if (!g) { g = { label, fonts: [] }; fontGroups.push(g); }
+    if (fontGroups.some(x => x.fonts.some(f => f.family === family))) return;     // a font is listed once
+    g.fonts.push({ family, label: display || family }); labels.set(family, display || family);
+  }
+  function setupFonts() {
+    POSTER_FONTS.forEach(f => addFontToGroup('Poster maker fonts', f));
+    WEB_FONTS.forEach(f => addFontToGroup('Web fonts (need internet)', f));
+    SYSTEM_CANDIDATES.filter(systemFontAvailable).forEach(f => addFontToGroup('Installed fonts', f));
+    buildFontList();
+    loadTippity();
+  }
+  async function loadTippity() {
+    try {
+      const list = await (await fetch('../specimen-printer/fonts.json')).json();
+      const done = await Promise.allSettled(list.map(async f => {
+        const face = await new FontFace(f.family, `url("../specimen-printer/fonts/${encodeURIComponent(f.file)}")`).load();
+        document.fonts.add(face); return f;
+      }));
+      // new group goes second, after the poster maker's fonts
+      const fonts = done.filter(r => r.status === 'fulfilled').map(r => ({ family: r.value.family, label: r.value.name }));
+      if (fonts.length) {
+        fonts.forEach(f => labels.set(f.family, f.label));
+        fontGroups.splice(1, 0, { label: 'Tippity Type', fonts });
+        buildFontList(); syncFontButtons(true); items.forEach(it => { if (it.type === 'text') ensureFont(it); });
+      }
+    } catch (_) { /* the page works without them (e.g. opened as a plain file) */ }
+  }
+  function buildFontList() {
+    const q = $('fontFilter').value.trim().toLowerCase(), box = $('fontList');
+    box.textContent = '';
+    for (const g of fontGroups) {
+      const list = g.fonts.filter(f => !q || f.label.toLowerCase().includes(q));
+      if (!list.length) continue;
+      const h = document.createElement('div'); h.className = 'fg'; h.textContent = `${g.label} · ${list.length}`; box.appendChild(h);
+      for (const f of list) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'fo'; b.dataset.f = f.family; b.textContent = f.label;
+        b.style.fontFamily = `"${clean(f.family)}", sans-serif`;
+        box.appendChild(b);
+      }
+    }
+    if (!box.firstChild) { const d = document.createElement('div'); d.className = 'hint'; d.style.padding = '8px 10px'; d.textContent = 'No font matches. Type its name below to use it anyway.'; box.appendChild(d); }
+    syncFontButtons(false);
+  }
+  function syncFontButtons(scroll) {
+    const cur = sel && sel.type === 'text' ? sel.font : null;
+    let onBtn = null;
+    $('fontList').querySelectorAll('.fo').forEach(b => { const on = b.dataset.f === cur; b.classList.toggle('on', on); if (on) onBtn = b; });
+    if (onBtn && scroll) onBtn.scrollIntoView({ block: 'nearest' });
+    $('fontNow').innerHTML = cur ? 'Font: <b></b>' : '';
+    if (cur) $('fontNow').querySelector('b').textContent = labels.get(cur) || cur;
+  }
+  function ensureFont(it) {
+    if (!document.fonts) return;
+    document.fonts.load(fontStr(it), it.text || 'A').then(() => render()).catch(() => {});
+  }
+  function setFont(family) {
+    if (!sel || sel.type !== 'text') return;
+    checkpoint(); sel.font = family; ensureFont(sel); syncFontButtons(false); render();
+  }
+  $('fontList').addEventListener('click', e => { const b = e.target.closest('.fo'); if (b) setFont(b.dataset.f); });
+  $('fontFilter').addEventListener('input', buildFontList);
+  $('btnFontAdd').onclick = () => {
+    const name = clean($('fontCustom').value);
+    if (!name || !sel || sel.type !== 'text') return;
+    if (!labels.has(name)) {
+      if (!systemFontAvailable(name) && !(document.fonts && document.fonts.check(`16px "${name}"`))) setStatus(`"${name}" isn't installed here, so it will show as the default font.`, 'error');
+      addFontToGroup('Your fonts', name);
+      $('fontFilter').value = ''; buildFontList();
+    }
+    setFont(name); syncFontButtons(true); $('fontCustom').value = '';
+  };
+  $('fontCustom').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnFontAdd').click(); });
+  if (window.queryLocalFonts) {
+    $('btnLocal').hidden = false;
+    $('btnLocal').onclick = async () => {
+      try {
+        const all = await window.queryLocalFonts();
+        [...new Set(all.map(f => f.family))].sort((a, b) => a.localeCompare(b)).forEach(f => addFontToGroup('All installed fonts', f));
+        buildFontList(); syncFontButtons(true);
+        setStatus(`${all.length} installed font styles found.`, 'ok');
+      } catch (e) { setStatus('Could not list installed fonts: ' + e.message, 'error'); }
+    };
+  }
+
+  // ---------- model ----------
+  function newText(over = {}) {
+    return Object.assign({
+      type: 'text', id: nextId++, text: 'Your text', x: W / 2, y: 200, size: 64, style: 'black', font: 'Inter',
+      bold: true, italic: false, upper: false, align: 'center', track: 0, lead: 115, pad: 20, rot: 0, wrap: 0
+    }, over);
+  }
+  function newImage(img, src, over = {}) {
+    const it = Object.assign({ type: 'image', id: nextId++, src, x: W / 2, y: 200, w: Math.min(img.naturalWidth, 440), rot: 0, bright: 0, contrast: 100, invert: false }, over);
+    prepImage(it, img);
+    return it;
+  }
+  // keep a screen-sized copy of the picture so resizing and re-drawing stay quick
+  function prepImage(it, img) {
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    it.work = c; it.ratio = img.naturalHeight / img.naturalWidth; it.cache = null;
+  }
+  const cloneItem = it => Object.assign({}, it);     // work / cache canvases are shared, never mutated
+
+  // ---------- layout & drawing ----------
+  function layoutText(it) {
+    meas.font = fontStr(it);
+    if ('letterSpacing' in meas) meas.letterSpacing = (it.track / 100 * it.size) + 'px';
+    const txt = it.upper ? it.text.toUpperCase() : it.text, maxW = it.wrap ? W * it.wrap / 100 : 0, lines = [];
+    for (const para of txt.split('\n')) {
+      if (!maxW) { lines.push(para); continue; }
+      let cur = '';
+      for (const word of para.split(' ')) {
+        const t = cur ? cur + ' ' + word : word;
+        if (cur && meas.measureText(t).width > maxW) { lines.push(cur); cur = word; } else cur = t;
+      }
+      lines.push(cur);
+    }
+    const widths = lines.map(l => meas.measureText(l).width);
+    const lh = it.size * it.lead / 100, padPx = it.size * it.pad / 100;
+    const tw = Math.max(...widths, it.size * 0.3), th = lh * lines.length;
+    return { lines, widths, lh, padPx, tw, th, w: tw + padPx * 2, h: th + padPx * 2 };
+  }
+  // size of any item on the page, before rotation
+  function dims(it) {
+    if (it.type === 'image') return { w: it.w, h: it.w * it.ratio };
+    const L = layoutText(it); return { w: L.w, h: L.h };
+  }
+  function bottomOf(it) {
+    const d = dims(it), a = it.rot * Math.PI / 180;
+    return it.y + (Math.abs(d.w * Math.sin(a)) + Math.abs(d.h * Math.cos(a))) / 2;
+  }
+
+  function drawText(g, it) {
+    const L = layoutText(it);
+    g.save();
+    g.translate(it.x, it.y); g.rotate(it.rot * Math.PI / 180);
+    g.font = fontStr(it); g.textBaseline = 'middle'; g.textAlign = 'left';
+    if ('letterSpacing' in g) g.letterSpacing = (it.track / 100 * it.size) + 'px';
+    const boxX = -L.w / 2, boxY = -L.h / 2, s = it.style;
+    const paint = color => {
+      g.fillStyle = color;
+      L.lines.forEach((line, i) => {
+        let tx = -L.tw / 2;
+        if (it.align === 'center') tx += (L.tw - L.widths[i]) / 2; else if (it.align === 'right') tx += L.tw - L.widths[i];
+        g.fillText(line, tx, -L.th / 2 + L.lh * (i + 0.5));
+      });
+    };
+    if (s === 'black') paint('#000');
+    else if (s === 'white') paint('#fff');
+    else if (s === 'blackbg') { g.fillStyle = '#fff'; g.fillRect(boxX, boxY, L.w, L.h); paint('#000'); }
+    else if (s === 'whitebg') { g.fillStyle = '#000'; g.fillRect(boxX, boxY, L.w, L.h); paint('#fff'); }
+    else if (s === 'inv') { g.globalCompositeOperation = 'difference'; paint('#fff'); }
+    else if (s === 'invbg') {      // inverted box; the letters invert it back, so they show what is behind
+      g.globalCompositeOperation = 'difference';
+      g.fillStyle = '#fff'; g.fillRect(boxX, boxY, L.w, L.h); paint('#fff');
+    }
+    g.restore();
+  }
+
+  // the picture at its page size with brightness / contrast / invert applied (cached until one of those changes)
+  function imageBitmap(it) {
+    const w = Math.max(1, Math.round(it.w)), h = Math.max(1, Math.round(it.w * it.ratio));
+    const key = [w, h, it.bright, it.contrast, it.invert].join('|');
+    if (it.cache && it.cache.key === key) return it.cache.canvas;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+    if ('filter' in g) {
+      const f = [];
+      if (it.bright) f.push(`brightness(${(100 + it.bright) / 100})`);
+      if (it.contrast !== 100) f.push(`contrast(${it.contrast / 100})`);
+      if (it.invert) f.push('invert(1)');
+      if (f.length) g.filter = f.join(' ');
+    }
+    g.drawImage(it.work, 0, 0, w, h);
+    it.cache = { key, canvas: c };
+    return c;
+  }
+  function drawImageItem(g, it) {
+    g.save();
+    g.translate(it.x, it.y); g.rotate(it.rot * Math.PI / 180);
+    g.drawImage(imageBitmap(it), -it.w / 2, -it.w * it.ratio / 2, it.w, it.w * it.ratio);
+    g.restore();
+  }
+  // ---------- pages and cuts ----------
+  const splitOn = () => $('split').checked;
+  const pageRows = () => Math.round(($('pageMm').value === 'custom' ? num($('customMm').value, 20, 300, 150) : +$('pageMm').value) * 8);
+  const pageCount = () => splitOn() ? Math.max(1, Math.round(cv.height / pageRows())) : 1;
+  const numFooter = () => Math.round($('numSize').value * 1.8);                 // space kept clear at the bottom of each page
+  const numLabel = (i, n) => ({ slash: `${i} / ${n}`, word: `Page ${i} of ${n}`, dash: `- ${i} -` })[$('numFmt').value];
+  function drawPageNumbers(g) {
+    const pr = pageRows(), n = pageCount(), size = +$('numSize').value;
+    g.save();
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = pageBg === '#000000' ? '#fff' : '#000';
+    g.font = `${size}px "${clean($('numFont').value)}", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    for (let i = 0; i < n; i++) g.fillText(numLabel(i + 1, n), W / 2, (i + 1) * pr - numFooter() / 2);
+    g.restore();
+  }
+  // cut lines and footer space, shown on the design only
+  function drawPageGuides() {
+    const pr = pageRows(), n = pageCount(), u = cv.width / cv.getBoundingClientRect().width || 1, g = mainCtx;
+    g.save(); g.lineWidth = 1.5 * u; g.font = `${11 * u}px system-ui, sans-serif`; g.textBaseline = 'bottom';
+    for (let i = 1; i < n; i++) {
+      g.strokeStyle = '#e0245e'; g.setLineDash([10 * u, 6 * u]);
+      g.beginPath(); g.moveTo(0, i * pr); g.lineTo(W, i * pr); g.stroke();
+      g.fillStyle = '#e0245e'; g.fillText('✂ cut', 6 * u, i * pr - 2 * u);
+    }
+    if ($('numbers').checked) {
+      g.strokeStyle = '#2aa8ff55'; g.setLineDash([3 * u, 5 * u]);
+      for (let i = 1; i <= n; i++) { g.beginPath(); g.moveTo(0, i * pr - numFooter()); g.lineTo(W, i * pr - numFooter()); g.stroke(); }
+    }
+    g.restore();
+  }
+  function syncPages() {
+    $('splitOpts').hidden = !splitOn();
+    $('customWrap').hidden = $('pageMm').value !== 'custom';
+    $('numSizeV').textContent = $('numSize').value;
+    $('numFmt').disabled = $('numFont').disabled = $('numSize').disabled = !$('numbers').checked;
+  }
+  function refit() { syncPages(); setHeight(cv.height); render(); }     // snap to whole pages after a change
+  function changePages() { checkpoint(); refit(); }
+  ['split', 'pageMm', 'customMm'].forEach(id => $(id).addEventListener('change', changePages));
+  ['numbers', 'numFmt', 'numFont'].forEach(id => $(id).addEventListener('change', () => { syncPages(); if ($('numFont').value) document.fonts && document.fonts.load(`16px "${clean($('numFont').value)}"`).then(() => render()); render(); }));
+  $('numSize').addEventListener('input', () => { syncPages(); render(); });
+  $('addPage').onclick = () => { checkpoint(); if (!setHeight(cv.height + pageRows())) setStatus(`That is the most the printer allows (${MAX_ROWS / 8} mm).`, 'error'); };
+
+  function renderScene(g, h) {
+    g.globalCompositeOperation = 'source-over';
+    if (exporting && $('pngClear').checked) g.clearRect(0, 0, W, h); else { g.fillStyle = pageBg; g.fillRect(0, 0, W, h); }
+    items.forEach(it => it.type === 'image' ? drawImageItem(g, it) : drawText(g, it));
+    if (splitOn() && $('numbers').checked) drawPageNumbers(g);
+  }
+
+  let exporting = false;    // true while Export PNG draws, so the paper can be left transparent
+  let guide = false;        // centre guide, shown while a drag is snapped
+  function drawSelection(it) {
+    const d = dims(it), u = cv.width / cv.getBoundingClientRect().width || 1;
+    const g = mainCtx;
+    g.save();
+    g.translate(it.x, it.y); g.rotate(it.rot * Math.PI / 180);
+    g.lineWidth = 1.5 * u; g.strokeStyle = '#2aa8ff'; g.setLineDash([6 * u, 4 * u]);
+    g.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    g.setLineDash([]); g.fillStyle = '#2aa8ff';
+    g.beginPath(); g.arc(d.w / 2, d.h / 2, 7 * u, 0, Math.PI * 2); g.fill();
+    g.restore();
+    if (guide) {
+      g.save(); g.strokeStyle = '#ff3b8d'; g.lineWidth = 1 * u; g.setLineDash([4 * u, 4 * u]);
+      g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, cv.height); g.stroke(); g.restore();
+    }
+  }
+
+  function render(forExport = false) {
+    renderScene(mainCtx, cv.height);
+    if (!forExport && $('viewMode').value === 'dots') {
+      const key = dotsKey();
+      if (dotsCache && dotsCache.key === key) mainCtx.drawImage(dotsCache.canvas, 0, 0);
+      else { clearTimeout(dotsTimer); dotsTimer = setTimeout(() => renderDots(key), 250); }
+    }
+    if (!forExport && splitOn()) drawPageGuides();
+    if (!forExport && sel) drawSelection(sel);
+    updateInfo();
+    if (!forExport && $('viewMode').value === 'dots') $('stageBar').textContent += dotsCache && dotsCache.key === dotsKey() ? ' · showing the print dots' : ' · rendering the print dots…';
+  }
+
+  // ---------- printing (Epson TM-T20III: 576 dots across, 203 dpi) ----------
+  for (const [k, v] of Object.entries(DITHERS)) $('dither').add(new Option(v, k));
+  $('dither').value = 'atkinson';
+
+  function toneLut() {
+    const gm = 1 - 0.5 * $('lighten').value / 100;
+    return Float32Array.from({ length: 256 }, (_, v) => 255 * Math.pow(v / 255, gm));
+  }
+  function buildPrint() {
+    const h = cv.height;
+    const off = document.createElement('canvas'); off.width = W; off.height = h;
+    const o = off.getContext('2d', { willReadFrequently: true });
+    renderScene(o, h);
+    const d = o.getImageData(0, 0, W, h).data, g = new Float32Array(W * h), lut = toneLut();
+    for (let i = 0; i < g.length; i++) g[i] = lut[Math.round(0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2])];
+    return { w: W, h, bits: ditherGray(g, W, h, $('dither').value) };
+  }
+  function packBits(bits, w, h) {
+    const bpr = w / 8, bytes = new Uint8Array(bpr * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function bitsToCanvas(p) {
+    const c = document.createElement('canvas'); c.width = p.w; c.height = p.h;
+    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h);
+    for (let i = 0; i < p.bits.length; i++) { const v = p.bits[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+
+  // the dithered view of the page, built once and kept until something changes
+  let dotsCache = null, dotsTimer = null;
+  function dotsKey() {
+    return JSON.stringify([cv.height, pageBg, splitOn(), pageRows(), $('numbers').checked, $('numFmt').value, $('numFont').value, $('numSize').value, $('dither').value, $('lighten').value,
+      items.map(it => it.type === 'image' ? [it.id, it.src.length, ...IMAGE_KEYS.map(k => it[k])] : TEXT_KEYS.map(k => it[k]))]);
+  }
+  function renderDots(key) {
+    if (dotsKey() !== key) return;
+    dotsCache = { key, canvas: bitsToCanvas(buildPrint()) };
+    if ($('viewMode').value === 'dots') render();
+  }
+
+  function updateInfo() {
+    const h = cv.height;
+    $('prInfo').textContent = `${W} × ${h} dots · ${(h / 8).toFixed(0)} mm long`;
+    $('lenInfo').textContent = h > MAX_ROWS - 800 ? `${h} dots (the printer's limit is ${MAX_ROWS})` : `${h} dots`;
+    $('stageBar').textContent = `${W} × ${h} dots · ${items.length} thing${items.length === 1 ? '' : 's'}`;
+    if (document.activeElement !== $('lenMm')) $('lenMm').value = +(h / 8).toFixed(1);
+    const n = pageCount();
+    $('pageInfo').textContent = `${n} page${n === 1 ? '' : 's'} · ${(pageRows() / 8).toFixed(0)} mm each`;
+    const sig = splitOn() ? n : 0;
+    if ($('printRange').dataset.n !== String(sig)) {
+      const keep = $('printRange').value, r = $('printRange'); r.textContent = ''; r.dataset.n = sig;
+      r.add(new Option(n > 1 ? `All ${n} pages` : 'The page', 'all'));
+      if (n > 1) for (let i = 1; i <= n; i++) r.add(new Option(`Page ${i} only`, String(i)));
+      if ([...r.options].some(o => o.value === keep)) r.value = keep;
+    }
+  }
+
+  async function checkPrinter() {
+    const chip = $('prChip');
+    try {
+      const st = await (await fetch('/api/printer')).json();
+      const ok = st.found && st.writable;
+      chip.textContent = ok ? 'Printer ready' : st.message; chip.dataset.kind = ok ? 'ok' : 'warn';
+    } catch (_) {
+      chip.textContent = 'Print server not running (open via http://localhost:8765/layout-designer/)'; chip.dataset.kind = 'warn';
+    }
+  }
+  $('btnPrint').onclick = async () => {
+    const btn = $('btnPrint');
+    const n = pageCount(), pr = splitOn() ? pageRows() : cv.height, pick = $('printRange').value;
+    const list = splitOn() && pick !== 'all' ? [+pick - 1] : Array.from({ length: n }, (_, i) => i);
+    if (splitOn() ? list.length > 1 && !confirm(`Print ${list.length} pages, each cut apart?`) : cv.height > 4800 && !confirm(`This print is ${(cv.height / 8 / 10).toFixed(0)} cm long. Print it?`)) return;
+    btn.disabled = true; setStatus('Sending…');
+    try {
+      const p = buildPrint();
+      for (let k = 0; k < list.length; k++) {                  // one job, and one cut, per page
+        const y0 = list[k] * pr, rows = Math.min(pr, p.h - y0);
+        if (list.length > 1) setStatus(`Sending page ${list[k] + 1} of ${n}…`);
+        const r = await fetch('/api/print', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: p.w, height: rows, data: packBits(p.bits.subarray(y0 * W, (y0 + rows) * W), p.w, rows), cutMarginMm: CUT_MARGIN_MM, long: rows > LONG_ROWS })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { setStatus(`Print failed on page ${list[k] + 1}: ` + (j.error || r.status), 'error'); btn.disabled = false; checkPrinter(); return; }
+      }
+      setStatus(list.length > 1 ? `Sent ${list.length} pages to the printer.` : 'Sent to printer.', 'ok');
+    } catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    btn.disabled = false; checkPrinter();
+  };
+  $('btnPreview').onclick = () => {
+    const p = buildPrint(), pv = $('pv'), c = bitsToCanvas(p);
+    pv.width = p.w; pv.height = p.h; const pg = pv.getContext('2d'); pg.drawImage(c, 0, 0);
+    if (splitOn()) { pg.strokeStyle = '#e0245e'; pg.lineWidth = 2; pg.setLineDash([10, 6]); for (let i = 1; i < pageCount(); i++) { pg.beginPath(); pg.moveTo(0, i * pageRows()); pg.lineTo(W, i * pageRows()); pg.stroke(); } }
+    $('previewWrap').classList.add('on');
+  };
+  $('previewWrap').onclick = () => $('previewWrap').classList.remove('on');
+  $('lighten').addEventListener('input', () => { $('lightenV').textContent = $('lighten').value; render(); });
+  $('lightenV').textContent = $('lighten').value;
+  ['viewMode', 'dither'].forEach(id => $(id).addEventListener('change', () => render()));
+
+  // ---------- page length ----------
+  let zoom = null;               // null = fit the window's width, else a multiple of the real dots
+  function cssScale() {
+    if (zoom) return zoom;
+    const st = $('stage'); return Math.min(1.5, Math.max(0.2, (st.clientWidth - 28) / W));
+  }
+  function applyZoom() {
+    const s = cssScale();
+    cv.style.width = W * s + 'px'; cv.style.height = cv.height * s + 'px';
+    $('growBar').style.width = W * s + 'px';
+    $('zoomVal').value = Math.round(s * 100);
+  }
+  function setHeight(rows) {
+    let h = Math.round(num(rows, MIN_ROWS, MAX_ROWS, cv.height));
+    if (splitOn()) { const pr = pageRows(); h = Math.min(Math.floor(MAX_ROWS / pr) * pr, Math.max(pr, Math.ceil(h / pr) * pr)); }
+    if (h === cv.height) return false;
+    cv.height = h; dotsCache = null;
+    applyZoom(); render();
+    return true;
+  }
+  const growBy = mm => { checkpoint(); if (!setHeight(cv.height + mm * 8)) setStatus(`That is the longest the printer allows (${MAX_ROWS / 8} mm).`, 'error'); };
+  ['grow50', 'grow50b'].forEach(id => $(id).onclick = () => growBy(50));
+  ['grow100', 'grow100b'].forEach(id => $(id).onclick = () => growBy(100));
+  $('lenMm').onchange = () => {
+    const mm = parseFloat($('lenMm').value);
+    if (!(mm > 0)) { updateInfo(); return; }
+    checkpoint(); setHeight(mm * 8); updateInfo();
+  };
+  $('trim').onclick = () => {
+    if (!items.length) return;
+    checkpoint(); setHeight(Math.ceil(Math.max(...items.map(bottomOf)) + BOTTOM_PAD));
+  };
+  $('pageBg').onchange = () => { checkpoint(); pageBg = $('pageBg').value; render(); };
+  function growToFit(it) {
+    if (!$('autoGrow').checked) return;
+    const b = bottomOf(it);
+    if (b + 8 > cv.height) setHeight(Math.ceil(b + BOTTOM_PAD));
+  }
+
+  // zoom: Fit follows the window; a typed percentage is of the real dots; Ctrl + wheel zooms around the pointer
+  $('zoomFit').onclick = () => { zoom = null; applyZoom(); };
+  $('zoomVal').onchange = () => { const p = +$('zoomVal').value; if (p > 0) { zoom = Math.min(4, Math.max(0.2, p / 100)); applyZoom(); } else applyZoom(); };
+  $('stage').addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const st = $('stage'), r = cv.getBoundingClientRect(), s0 = cssScale();
+    const dotsY = (e.clientY - r.top) / s0, dotsX = (e.clientX - r.left) / s0;     // the dot under the pointer
+    zoom = Math.min(4, Math.max(0.2, s0 * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    applyZoom();
+    const r2 = cv.getBoundingClientRect(), s1 = cssScale();
+    st.scrollTop += r2.top + dotsY * s1 - e.clientY; st.scrollLeft += r2.left + dotsX * s1 - e.clientX;
+  }, { passive: false });
+  addEventListener('resize', () => { applyZoom(); render(); });
+
+  // where on the page the person is looking, so new things land in view
+  function viewCentre() {
+    const sr = $('stage').getBoundingClientRect(), cr = cv.getBoundingClientRect(), s = cr.height / cv.height;
+    return Math.min(cv.height - 40, Math.max(40, (sr.top + sr.height / 2 - cr.top) / s));
+  }
+
+  // ---------- images ----------
+  const readAsDataURL = file => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(file); });
+  const loadImg = src => new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('not a readable image')); img.src = src; });
+
+  async function addImages(files, at) {
+    let y = at ? at.y : viewCentre(), added = 0;
+    checkpoint();
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue;
+      try {
+        const src = await readAsDataURL(file), img = await loadImg(src);
+        if (!img.naturalWidth || !img.naturalHeight) throw new Error('the image has no size');
+        const it = newImage(img, src, { x: at ? at.x : W / 2 });
+        it.y = y + (it.w * it.ratio) / 2;
+        y = it.y + (it.w * it.ratio) / 2 + 20;
+        items.push(it); growToFit(it); select(it); added++;
+      } catch (e) { setStatus(`Could not open ${file.name}: ${e.message}`, 'error'); }
+    }
+    if (added) setStatus(added === 1 ? 'Image added.' : `${added} images added.`, 'ok');
+  }
+  $('btnAddImage').onclick = () => $('file').click();
+  $('file').onchange = e => { addImages([...e.target.files]); e.target.value = ''; };
+
+  // ---------- save / open ----------
+  function projectData() {
+    return {
+      app: 'layout-designer', version: 1,
+      page: { height: cv.height, bg: pageBg, split: splitOn(), pageMm: $('pageMm').value, customMm: +$('customMm').value, numbers: $('numbers').checked, numFmt: $('numFmt').value, numFont: $('numFont').value, numSize: +$('numSize').value },
+      items: items.map(it => it.type === 'image'
+        ? Object.assign({ type: 'image', src: it.src }, Object.fromEntries(IMAGE_KEYS.map(k => [k, it[k]])))
+        : Object.assign({ type: 'text' }, Object.fromEntries(TEXT_KEYS.map(k => [k, it[k]])))),
+      print: { dither: $('dither').value, lighten: +$('lighten').value }
+    };
+  }
+  function saveProject() {
+    const blob = new Blob([JSON.stringify(projectData())], { type: 'application/json' });
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const name = `layout-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    dirty = false; setStatus(`Saved ${name}`, 'ok');
+  }
+  async function openProject(file) {
+    try {
+      if (file.size > 300e6) throw new Error('file is too big');
+      const p = JSON.parse(await file.text());
+      if (!p || p.app !== 'layout-designer' || !Array.isArray(p.items) || !p.page) throw new Error('not a Layout Designer project');
+      const next = [];
+      for (const o of p.items.slice(0, 500)) {
+        if (o.type === 'image') {
+          if (typeof o.src !== 'string' || !o.src.startsWith('data:image/')) continue;
+          const img = await loadImg(o.src);
+          next.push(newImage(img, o.src, { x: num(o.x, -1e5, 1e5, W / 2), y: num(o.y, -1e5, 1e5, 200), w: num(o.w, 8, 20000, 400), rot: num(o.rot, -180, 180, 0),
+            bright: num(o.bright, -60, 60, 0), contrast: num(o.contrast, 50, 250, 100), invert: !!o.invert }));
+        } else {
+          const font = clean(o.font || 'Inter') || 'Inter';
+          if (!labels.has(font)) addFontToGroup('Your fonts', font);
+          next.push(newText({
+            text: String(o.text ?? ''), x: num(o.x, -1e5, 1e5, W / 2), y: num(o.y, -1e5, 1e5, 200), size: num(o.size, 4, 5000, 64),
+            style: STYLES.includes(o.style) ? o.style : 'black', font, bold: !!o.bold, italic: !!o.italic, upper: !!o.upper,
+            align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', track: num(o.track, -10, 60, 0),
+            lead: num(o.lead, 70, 200, 115), pad: num(o.pad, 0, 100, 20), rot: num(o.rot, -180, 180, 0), wrap: num(o.wrap, 0, 100, 0)
+          }));
+        }
+      }
+      checkpoint();
+      items = next; sel = null;
+      pageBg = ['#ffffff', '#000000', '#808080'].includes(p.page.bg) ? p.page.bg : '#ffffff'; $('pageBg').value = pageBg;
+      $('split').checked = !!p.page.split;
+      if ([...$('pageMm').options].some(o => o.value === String(p.page.pageMm))) $('pageMm').value = String(p.page.pageMm);
+      $('customMm').value = num(p.page.customMm, 20, 300, 150); $('numbers').checked = p.page.numbers !== false;
+      if (['slash', 'word', 'dash'].includes(p.page.numFmt)) $('numFmt').value = p.page.numFmt;
+      const nf = clean(p.page.numFont || ''); if (nf && ![...$('numFont').options].some(o => o.value === nf)) $('numFont').add(new Option(nf, nf)); if (nf) $('numFont').value = nf;
+      $('numSize').value = num(p.page.numSize, 14, 64, 28); syncPages();
+      cv.height = Math.round(num(p.page.height, MIN_ROWS, MAX_ROWS, 1200)); dotsCache = null;
+      if (p.print) {
+        if (p.print.dither in DITHERS) $('dither').value = p.print.dither;
+        $('lighten').value = num(p.print.lighten, 0, 100, 30); $('lightenV').textContent = $('lighten').value;
+      }
+      buildFontList(); applyZoom();
+      items.forEach(it => it.type === 'text' && ensureFont(it));
+      select(items[items.length - 1] || null);
+      dirty = false; setStatus(`Opened ${file.name}`, 'ok');
+    } catch (e) { setStatus('Could not open: ' + e.message, 'error'); }
+  }
+  $('btnOpen').onclick = () => $('openFile').click();
+  $('openFile').onchange = e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; };
+  $('btnSave').onclick = saveProject;
+  $('btnExport').onclick = () => {
+    exporting = true; render(true); exporting = false;
+    cv.toBlob(b => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'layout.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      render();
+    }, 'image/png');
+  };
+  addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- undo / redo ----------
+  // Snapshots of the layout. A checkpoint is taken BEFORE each change; repeated changes with the same key
+  // within 800 ms (slider drags, typing) share one checkpoint.
+  const undoStack = [], redoStack = [];
+  let lastKey = null, lastT = 0;
+  const snapshot = () => ({ items: items.map(cloneItem), selId: sel ? sel.id : null, h: cv.height, bg: pageBg });
+  function updateHistoryButtons() { $('btnUndo').disabled = !undoStack.length; $('btnRedo').disabled = !redoStack.length; }
+  function checkpoint(key) {
+    dirty = true;
+    const now = Date.now();
+    if (key && key === lastKey && now - lastT < 800) { lastT = now; return; }
+    undoStack.push(snapshot()); if (undoStack.length > 100) undoStack.shift();
+    redoStack.length = 0; lastKey = key || null; lastT = now;
+    updateHistoryButtons();
+  }
+  function restore(st) {
+    items = st.items.map(cloneItem);
+    sel = items.find(i => i.id === st.selId) || null;
+    pageBg = st.bg; $('pageBg').value = pageBg;
+    cv.height = st.h; dotsCache = null; applyZoom();
+    syncPanel(); render(); updateHistoryButtons();
+  }
+  function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); lastKey = null; dirty = true; setStatus('Undid a change.'); }
+  function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); lastKey = null; dirty = true; setStatus('Redid a change.'); }
+  $('btnUndo').onclick = undo;
+  $('btnRedo').onclick = redo;
+
+  // ---------- panel ----------
+  // [slider id, item key, item type it belongs to (null = any)]
+  const SLIDERS = [['size', 'size', 'text'], ['track', 'track', 'text'], ['lead', 'lead', 'text'], ['pad', 'pad', 'text'], ['wrap', 'wrap', 'text'],
+    ['rot', 'rot', null], ['iw', 'w', 'image'], ['bright', 'bright', 'image'], ['contrast', 'contrast', 'image']];
+  const showVal = (id, v) => { $(id + 'V').textContent = id === 'wrap' ? (+v ? Math.round(v) + '%' : 'Off') : id === 'contrast' ? Math.round(v) + '%' : Math.round(v); };
+
+  function syncPanel() {
+    const t = !!sel && sel.type === 'text', im = !!sel && sel.type === 'image';
+    $('fsNone').hidden = !!sel; $('fsXform').hidden = !sel;
+    ['fsText', 'fsStyle', 'fsFont'].forEach(id => $(id).hidden = !t);
+    $('fsImage').hidden = !im;
+    ['btnDup', 'btnDel', 'front', 'back'].forEach(id => $(id).disabled = !sel);
+    if (!sel) return;
+    SLIDERS.forEach(([id, key, type]) => {
+      if (type && sel.type !== type) return;
+      if (id === 'size') $(id).max = Math.max(600, Math.round(sel.size));
+      if (id === 'iw') $(id).max = Math.max(1152, Math.round(sel.w));
+      $(id).value = sel[key]; showVal(id, sel[key]);
+    });
+    if (t) {
+      if (document.activeElement !== $('txt')) $('txt').value = sel.text;
+      document.querySelectorAll('.sty').forEach(e => e.classList.toggle('on', e.dataset.s === sel.style));
+      $('bold').classList.toggle('on', sel.bold); $('italic').classList.toggle('on', sel.italic); $('upper').classList.toggle('on', sel.upper);
+      ['aL', 'aC', 'aR'].forEach(id => $(id).classList.toggle('on', ({ aL: 'left', aC: 'center', aR: 'right' })[id] === sel.align));
+      syncFontButtons(sel.id !== lastFontSyncId); lastFontSyncId = sel.id;
+    } else $('invert').checked = sel.invert;
+  }
+  let lastFontSyncId = null;
+  function select(it) { sel = it; syncPanel(); render(); }
+
+  SLIDERS.forEach(([id, key, type]) => $(id).addEventListener('input', e => {
+    if (!sel || (type && sel.type !== type)) return;
+    checkpoint(id + sel.id); sel[key] = +e.target.value; showVal(id, sel[key]);
+    if (id === 'size' || id === 'iw' || id === 'lead' || id === 'pad' || id === 'wrap') growToFit(sel);
+    render();
+  }));
+  $('invert').onchange = () => { if (sel && sel.type === 'image') { checkpoint(); sel.invert = $('invert').checked; render(); } };
+  $('fitW').onclick = () => { if (sel && sel.type === 'image') { checkpoint(); sel.w = W; sel.x = W / 2; growToFit(sel); syncPanel(); render(); } };
+  $('centre').onclick = () => { if (sel) { checkpoint(); sel.x = W / 2; render(); } };
+  $('rot0').onclick = () => { if (sel) { checkpoint(); sel.rot = 0; syncPanel(); render(); } };
+
+  // new text appears where the person is looking
+  $('btnAddText').onclick = () => {
+    checkpoint();
+    const it = newText({ y: viewCentre() });
+    items.push(it); growToFit(it); select(it); $('txt').focus(); $('txt').select();
+  };
+  $('btnDup').onclick = duplicateSel;
+  function duplicateSel() {
+    if (!sel) return;
+    checkpoint(); const c = Object.assign(cloneItem(sel), { id: nextId++, x: sel.x + 24, y: sel.y + 24 });
+    items.push(c); growToFit(c); select(c);
+  }
+  $('btnDel').onclick = deleteSel;
+  function deleteSel() { if (!sel) return; checkpoint(); items = items.filter(i => i !== sel); select(null); }
+  $('front').onclick = () => { if (!sel) return; checkpoint(); const i = items.indexOf(sel); if (i < items.length - 1) { items.splice(i, 1); items.splice(i + 1, 0, sel); render(); } };
+  $('back').onclick = () => { if (!sel) return; checkpoint(); const i = items.indexOf(sel); if (i > 0) { items.splice(i, 1); items.splice(i - 1, 0, sel); render(); } };
+
+  $('txt').oninput = e => { if (sel && sel.type === 'text') { checkpoint('txt' + sel.id); sel.text = e.target.value; growToFit(sel); render(); } };
+  function insertAtCaret(s) {
+    const t = $('txt'); if (!sel || sel.type !== 'text') return;
+    const a = t.selectionStart, b = t.selectionEnd;
+    t.value = t.value.slice(0, a) + s + t.value.slice(b);
+    t.selectionStart = t.selectionEnd = a + s.length; t.focus();
+    t.dispatchEvent(new Event('input'));
+  }
+  $('btnBreak').onclick = () => insertAtCaret('\n');
+  $('btnBreak2').onclick = () => insertAtCaret('\n\n');
+  document.querySelectorAll('.sty').forEach(e => e.onclick = () => { if (sel && sel.type === 'text') { checkpoint(); sel.style = e.dataset.s; syncPanel(); render(); } });
+  const toggle = k => () => { if (sel && sel.type === 'text') { checkpoint(); sel[k] = !sel[k]; if (k !== 'upper') ensureFont(sel); syncPanel(); growToFit(sel); render(); } };
+  $('bold').onclick = toggle('bold'); $('italic').onclick = toggle('italic'); $('upper').onclick = toggle('upper');
+  const align = a => () => { if (sel && sel.type === 'text') { checkpoint(); sel.align = a; syncPanel(); render(); } };
+  $('aL').onclick = align('left'); $('aC').onclick = align('center'); $('aR').onclick = align('right');
+
+  // ---------- pointer interaction ----------
+  function toCanvas(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+  }
+  function toLocal(it, p) {
+    const dx = p.x - it.x, dy = p.y - it.y, a = -it.rot * Math.PI / 180;
+    return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
+  }
+  function hit(p) {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const d = dims(items[i]), l = toLocal(items[i], p);
+      if (Math.abs(l.x) <= d.w / 2 && Math.abs(l.y) <= d.h / 2) return items[i];
+    }
+    return null;
+  }
+  function onHandle(p) {
+    if (!sel) return false;
+    const d = dims(sel), l = toLocal(sel, p), u = cv.width / cv.getBoundingClientRect().width;
+    return Math.hypot(l.x - d.w / 2, l.y - d.h / 2) <= 14 * u;
+  }
+
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    const p = toCanvas(e);
+    if (onHandle(p)) drag = { mode: 'size', d0: Math.max(1, Math.hypot(p.x - sel.x, p.y - sel.y)), s0: sel.type === 'image' ? sel.w : sel.size };
+    else {
+      const h = hit(p);
+      select(h);
+      if (h) drag = { mode: 'move', ox: p.x - h.x, oy: p.y - h.y };
+    }
+    if (drag) { try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = toCanvas(e);
+    if (!drag) { cv.style.cursor = onHandle(p) ? 'nwse-resize' : hit(p) ? 'move' : 'default'; return; }
+    if (!drag.cp) { drag.cp = true; checkpoint(); }
+    const u = cv.width / cv.getBoundingClientRect().width;
+    if (drag.mode === 'move') {
+      let nx = p.x - drag.ox;
+      guide = !e.altKey && Math.abs(nx - W / 2) < 7 * u;           // sticks to the middle of the page; Alt turns that off
+      if (guide) nx = W / 2;
+      sel.x = nx; sel.y = p.y - drag.oy;
+    } else {
+      const k = Math.hypot(p.x - sel.x, p.y - sel.y) / drag.d0;
+      if (sel.type === 'image') sel.w = Math.max(16, Math.round(drag.s0 * k)); else sel.size = Math.max(8, Math.round(drag.s0 * k));
+    }
+    growToFit(sel); syncPanel(); render();
+  });
+  const end = () => { drag = null; if (guide) { guide = false; render(); } };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  cv.addEventListener('dblclick', e => { const h = hit(toCanvas(e)); if (h && h.type === 'text') { $('txt').focus(); $('txt').select(); } });
+
+  window.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 's') { e.preventDefault(); saveProject(); return; }
+    const tag = document.activeElement && document.activeElement.tagName, typing = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
+    if (mod && !e.altKey && !(typing && tag !== 'SELECT' && document.activeElement.type !== 'range')) {
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+      if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); return; }
+      if (k === 'd') { e.preventDefault(); duplicateSel(); return; }
+    }
+    if (typing || !sel) return;
+    const step = e.shiftKey ? 10 : 1;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) checkpoint('nudge' + sel.id);
+    if (e.key === 'Delete' || e.key === 'Backspace') { deleteSel(); e.preventDefault(); return; }
+    else if (e.key === 'Escape') { select(null); return; }
+    else if (e.key === 'ArrowLeft') sel.x -= step;
+    else if (e.key === 'ArrowRight') sel.x += step;
+    else if (e.key === 'ArrowUp') sel.y -= step;
+    else if (e.key === 'ArrowDown') sel.y += step;
+    else return;
+    e.preventDefault(); growToFit(sel); render();
+  });
+
+  // drag & drop: images are added where they land, a saved layout (.json) is opened
+  let dragDepth = 0;
+  const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; $('dropHint').classList.add('on'); } });
+  window.addEventListener('dragleave', e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; $('dropHint').classList.remove('on'); } });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; $('dropHint').classList.remove('on');
+    const files = [...(e.dataTransfer.files || [])];
+    if (!files.length) return;
+    const json = files.find(f => f.type === 'application/json' || /\.json$/i.test(f.name));
+    if (json) { openProject(json); return; }
+    const r = cv.getBoundingClientRect(), inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    addImages(files.filter(f => f.type.startsWith('image/')), inside && files.length === 1 ? toCanvas(e) : null);
+  });
+  window.addEventListener('paste', e => {
+    const files = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); addImages(files); }
+  });
+
+  if (document.fonts) { document.fonts.ready.then(() => render()); document.fonts.addEventListener('loadingdone', () => render()); }
+
+  // ---------- init ----------
+  setupFonts();
+  syncPages();
+  applyZoom();
+  checkPrinter();
+  const first = newText({ text: 'LAYOUT\nDESIGNER', size: 120, style: 'blackbg', font: 'Anton', bold: false, upper: true, y: 150 });
+  items.push(first);
+  items.push(newText({ text: 'add words and pictures,\ndrag them anywhere,\nmake the page longer', y: 380, size: 34, style: 'black', font: 'Space Mono', bold: false }));
+  select(first);
+  dirty = false;
+})();
+</script>
+</body>
+</html>

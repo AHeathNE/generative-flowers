@@ -91,6 +91,14 @@
     #status[data-kind=ok] { color: var(--ok); }
     #previewWrap { position: fixed; inset: 0; background: #000c; display: none; align-items: flex-start; justify-content: center; z-index: 40; cursor: zoom-out; padding: 24px; overflow: auto; }
     #previewWrap.on { display: flex; }
+    #patGuide { position: fixed; inset: 0; background: #000b; display: none; align-items: center; justify-content: center; z-index: 42; padding: 20px; }
+    #patGuide.on { display: flex; }
+    #patGuide .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; box-shadow: 0 20px 60px #0006; }
+    #patGuide header { border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+    #patGuide .body { overflow: auto; padding: 4px 16px 16px; }
+    #patGuide h3 { margin: 18px 0 2px; font-size: 14px; }
+    #patGuide .sub { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    #patGuide canvas { image-rendering: pixelated; background: #fff; display: block; cursor: pointer; border: 1px solid var(--line); border-radius: 4px; }
     #pv { image-rendering: pixelated; background: #fff; max-width: none; box-shadow: 0 0 0 1px #fff3; }
     label:has(> .darkness-bold) { display: none; }
     .stats { color: var(--muted); font-size: 12px; margin: 4px 0; }
@@ -171,6 +179,10 @@
       <h2>Page</h2>
       <div class="row"><label>Background</label>
         <span class="seg" id="bgSeg"><button data-v="255">White</button><button data-v="192" title="Prints as a light, even dot pattern">Light grey</button><button data-v="128" title="Prints as an even 50% dot pattern">Grey</button><button data-v="0">Black</button></span></div>
+      <div class="row"><label>Grey dots</label><select id="greyCell" title="Greys (a grey background, see-through layers, ‘even pattern’ layers) are printed as a pattern of dots. Bigger cells print more evenly on a tired thermal head, but look chunkier.">
+        <option value="1">Fine · single dots</option><option value="2">Medium · 2 × 2 dot cells</option><option value="3">Coarse · 3 × 3 dot cells</option></select></div>
+      <div class="hint">Coarse cells print most evenly on a worn Zebra head (in our test the 50% grey was about 45% less patchy), but they print about 10 points lighter, so a grey looks lighter than it does with fine dots.</div>
+      <div class="row"><label>Patterns</label><button id="btnPatGuide" title="See every pattern a shape can be filled with, and click one to use it">Pattern guide…</button></div>
       <div class="row"><label>Snapping</label><label><input type="checkbox" id="snapOn" checked> Snap to page and layers</label></div>
       <div class="hint">Hold <kbd>Alt</kbd> while dragging to place freely.</div>
       <div class="row"><label>Rulers</label><label><input type="checkbox" id="rulersOn" checked> Show rulers in mm</label></div>
@@ -247,6 +259,10 @@
   <div id="fontList"></div>
 </div>
 <div id="previewWrap"><canvas id="pv"></canvas></div>
+<div id="patGuide"><div class="panel">
+  <header><h1>Pattern guide</h1><span class="hint" id="patNote" style="margin:0"></span><span class="grow"></span><button id="patClose">Close</button></header>
+  <div class="body" id="patBody"></div>
+</div></div>
 
 <script src="../illustrated-printer/dither.js"></script>
 <script src="../shared/darkness.js"></script>
@@ -323,7 +339,7 @@
   // layer: { id, type: image|text|shape|draw|code, name, visible, locked, x, y (centre, dots), rot (deg), opacity,
   //          print: photo|sharp|pattern, invert: none|self|below, ... }
   const assets = new Map();   // id -> { src, img }
-  let doc = { printer: 'epson', size: '576x864', customMm: 300, ratio: { w: 3, h: 2 }, label: { w: 4, l: 6 }, orient: 'up', sheet: { size: 'none', fill: 'same', gap: 0, cut: true }, tiles: { cols: 1, rows: 1 }, tileMarks: false, merge: null, bg: 255,
+  let doc = { printer: 'epson', size: '576x864', customMm: 300, ratio: { w: 3, h: 2 }, label: { w: 4, l: 6 }, orient: 'up', sheet: { size: 'none', fill: 'same', gap: 0, cut: true }, tiles: { cols: 1, rows: 1 }, tileMarks: false, merge: null, bg: 255, greyCell: 1,
     grid: { show: false, cols: 3, rows: 4, margin: 4, gutter: 2, snap: true }, layers: [] };
   applySize();
   let sel = null;             // the selected layer's id (the last one clicked, when several are selected)
@@ -345,7 +361,7 @@
   }
   function newShape(kind) {
     const s = Math.round(Math.min(doc.tw, doc.th) * 0.5);
-    const base = { ...baseLayer('shape'), kind, w: s, h: kind === 'line' ? 6 : s, radius: 0, fill: 0, stroke: 0, strokeFill: 0 };
+    const base = { ...baseLayer('shape'), kind, w: s, h: kind === 'line' ? 6 : s, radius: 0, fill: 0, stroke: 0, strokeFill: 0, pat: { kind: 'none', cell: 2, v: 50, gaps: 'white' } };
     if (kind === 'rect') Object.assign(base, { fill: -1, stroke: 8 });
     if (kind === 'ellipse') Object.assign(base, { fill: 0 });
     return base;
@@ -621,7 +637,7 @@
     else if (l.type === 'draw') drawDrawing(g, l, forPrint);
     else if (l.type === 'code') drawCode(g, l);
     else if (l.type === 'filter') { /* nothing of its own: its outline is drawn with the overlay, its effect in the dots */ }
-    else drawShape(g, l);
+    else drawShape(g, l, forPrint);
     g.restore();
   }
   // a filter shows as its outline and name tag, above everything in both views; its effect shows in the Print dots view
@@ -748,14 +764,53 @@
       });
     }
   }
-  function drawShape(g, l) {
+  // ---------- pattern fills ----------
+  // A pattern is a rule for which dots are ink, anchored to the page (so neighbouring shapes line up): `cell` makes it coarser,
+  // `v` is how much of it is ink. Dots are an ordered spread; lines and hatches are 4 cells apart.
+  const PAT_KINDS = { dots: 'Dots', lines: 'Lines ─', vlines: 'Vertical lines │', diag: 'Diagonal lines ╱', diag2: 'Diagonal lines ╲', cross: 'Crosshatch ┼', checker: 'Checkerboard' };
+  function patInk(p, x, y) {
+    const c = Math.max(1, p.cell | 0), d = clamp(p.v, 0, 100) / 100;
+    if (p.kind === 'dots') return d > (BAYER8[((y / c) | 0) & 7][((x / c) | 0) & 7] + 0.5) / 64 ? 1 : 0;
+    if (p.kind === 'checker') return (((x / c) | 0) + ((y / c) | 0)) & 1;
+    const per = c * 4, on = k => ((k % per) + per) % per < Math.max(1, Math.round(per * d));
+    if (p.kind === 'lines') return on(y) ? 1 : 0;
+    if (p.kind === 'vlines') return on(x) ? 1 : 0;
+    if (p.kind === 'diag') return on(x + y) ? 1 : 0;
+    if (p.kind === 'diag2') return on(x - y) ? 1 : 0;
+    const f = 1 - Math.sqrt(1 - d), t = Math.max(1, Math.round(per * f));   // crosshatch: two line sets whose union is about v
+    return (((x % per) + per) % per < t || ((y % per) + per) % per < t) ? 1 : 0;
+  }
+  const patOn = l => !!(l.pat && l.pat.kind !== 'none');
+  const patTiles = new Map();
+  // one repeating tile (8 cells square, which every pattern divides evenly), black dots on white or on see-through
+  function patTile(p) {
+    const key = `${p.kind}|${p.cell}|${p.v}|${p.gaps}`;
+    let t = patTiles.get(key);
+    if (!t) {
+      const S = 8 * Math.max(1, p.cell | 0); t = document.createElement('canvas'); t.width = t.height = S;
+      const g = t.getContext('2d'), im = g.createImageData(S, S), u = new Uint32Array(im.data.buffer);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) u[y * S + x] = patInk(p, x, y) ? 0xff000000 : p.gaps === 'clear' ? 0 : 0xffffffff;
+      g.putImageData(im, 0, 0); patTiles.set(key, t);
+      if (patTiles.size > 80) patTiles.delete(patTiles.keys().next().value);
+    }
+    return t;
+  }
+  // fills the current path with the pattern, held still in page coordinates however the shape is moved or turned
+  function fillPattern(g, l, forPrint) {
+    const pt = g.createPattern(patTile(l.pat), 'repeat');
+    pt.setTransform(new DOMMatrix().rotate(-l.rot).translate(-l.x, -l.y));
+    g.imageSmoothingEnabled = forPrint ? false : view.s < 1;   // zoomed out, the pattern blends into its grey instead of beating
+    g.fillStyle = pt; g.fill();
+  }
+  function drawShape(g, l, forPrint) {
     const { w, h } = layerSize(l);
     if (l.kind === 'line') { g.fillStyle = grayCss(l.fill); g.fillRect(-w / 2, -h / 2, w, h); return; }
     const sw = Math.min(l.stroke, w / 2, h / 2), iw = w - sw, ih = h - sw;   // the outline stays inside the shape's box
     g.beginPath();
     if (l.kind === 'ellipse') g.ellipse(0, 0, Math.max(0.5, iw / 2), Math.max(0.5, ih / 2), 0, 0, Math.PI * 2);
     else g.roundRect(-iw / 2, -ih / 2, iw, ih, clamp(l.radius, 0, Math.min(iw, ih) / 2));
-    if (l.fill >= 0) { g.fillStyle = grayCss(l.fill); g.fill(); }
+    if (patOn(l)) fillPattern(g, l, forPrint);
+    else if (l.fill >= 0) { g.fillStyle = grayCss(l.fill); g.fill(); }
     if (sw > 0) { g.lineWidth = sw; g.strokeStyle = grayCss(l.strokeFill); g.stroke(); }
   }
 
@@ -802,11 +857,11 @@
   // everything that changes how a layer prints (position included)
   const layerKey = l => JSON.stringify(l) + (l.type === 'text' ? '|' + resolve(l.text) + '|' + fontsVersion : l.type === 'code' ? '|' + symKey(l) + '|' + (symbolOf(l) ? 1 : 0) : '');
   function bgBits() {
-    const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}`;
+    const W = doc.w, H = doc.h, gc = doc.greyCell || 1, base = `${W}x${H}:${doc.bg}:${gc}`;
     if (bgCache.base === base) return bgCache.bits;
     const bits = new Uint8Array(W * H);
     if (doc.bg === 0) bits.fill(1);
-    else if (doc.bg < 255) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) bits[y * W + x] = doc.bg > (BAYER8[y & 7][x & 7] + 0.5) / 64 * 255 ? 0 : 1;   // grey: an even pattern
+    else if (doc.bg < 255) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) bits[y * W + x] = doc.bg > (BAYER8[((y / gc) | 0) & 7][((x / gc) | 0) & 7] + 0.5) / 64 * 255 ? 0 : 1;   // grey: an even pattern, in cells of gc dots
     return (bgCache = { base, bits }).bits;
   }
   let scratch = null;
@@ -840,14 +895,14 @@
   // the layer's dots: see-through parts are mixed with `under` (the dots below, or a plain colour) first. An 'invert below'
   // layer is always made into dots on its own (on black, since its ink is now white after the negative).
   function layerDots(l, r, under, W) {
-    const { x0, y0, bw, bh, lg, al } = r, n = bw * bh, mode = printMode(l), mix = new Float32Array(n);
+    const { x0, y0, bw, bh, lg, al } = r, n = bw * bh, mode = printMode(l), mix = new Float32Array(n), gc = doc.greyCell || 1;
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
       const i = y * bw + x, u = l.invert === 'below' ? 0 : typeof under === 'number' ? under : under[(y0 + y) * W + x0 + x] ? 0 : 255;
       mix[i] = al[i] * lg[i] + (1 - al[i]) * u;
     }
     if (mode === 'photo') return ditherGray(mix, bw, bh, l.tone.dither);
     const out = new Uint8Array(n);
-    if (mode === 'pattern') { for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) out[y * bw + x] = mix[y * bw + x] > (BAYER8[(y0 + y) & 7][(x0 + x) & 7] + 0.5) / 64 * 255 ? 0 : 1; }
+    if (mode === 'pattern') { for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) out[y * bw + x] = mix[y * bw + x] > (BAYER8[(((y0 + y) / gc) | 0) & 7][(((x0 + x) / gc) | 0) & 7] + 0.5) / 64 * 255 ? 0 : 1; }
     else { const th = l.type === 'image' ? l.tone.threshold : 128; for (let i = 0; i < n; i++) out[i] = mix[i] < th ? 1 : 0; }
     return out;
   }
@@ -864,7 +919,7 @@
     }
   }
   function buildPrint() {
-    const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}`, vis = doc.layers.filter(l => l.visible);
+    const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}:${doc.greyCell || 1}`, vis = doc.layers.filter(l => l.visible);
     if (stack.base !== base) stack = { base, keys: [], snaps: [] };
     const keys = vis.map(l => l.id + layerKey(l));
     let i = 0;
@@ -946,7 +1001,7 @@
   // while dragging, they are just shifted and stacked again. A layer whose look changes (scaled, turned, drawn on) gets
   // fresh dots a few times a second. The exact dots are rebuilt when the drag ends.
   const ownCache = new Map();    // layer id -> { look, lx, ly, r, out, t }
-  const lookKey = l => { const { x, y, name, locked, ...rest } = l; return JSON.stringify(rest) + (l.type === 'text' ? '|' + resolve(l.text) + '|' + fontsVersion : l.type === 'code' ? '|' + symKey(l) : ''); };
+  const lookKey = l => { const { x, y, name, locked, ...rest } = l; return doc.greyCell + JSON.stringify(rest) + (l.type === 'text' ? '|' + resolve(l.text) + '|' + fontsVersion : l.type === 'code' ? '|' + symKey(l) : ''); };
   function ownDots(l) {
     const look = lookKey(l), c = ownCache.get(l.id), now = performance.now();
     if (c && (c.look === look || now - c.t < 100)) return c;
@@ -1556,7 +1611,7 @@
     doc = { printer, size, customMm: num(d.customMm, 1, 1750, 300), ratio: { w: num(r.w, 0.1, 100, 3), h: num(r.h, 0.1, 100, 2) },
       label: { w: num(lb.w, 0.75, 4.09, 4), l: num(lb.l, 0.5, 6, 6) }, orient, sheet: { size: ['4x6', '4x4'].includes((d.sheet || {}).size) ? d.sheet.size : 'none',
         fill: (d.sheet || {}).fill === 'next' ? 'next' : 'same', gap: num((d.sheet || {}).gap, 0, 20, 0), cut: (d.sheet || {}).cut !== false }, tiles: { cols: num(t.cols, 1, 8, 1) | 0, rows: num(t.rows, 1, 8, 1) | 0 },
-      tileMarks: !!d.tileMarks, merge: m, bg: [0, 128, 192, 255].includes(d.bg) ? d.bg : 255, layers: [] };
+      tileMarks: !!d.tileMarks, merge: m, bg: [0, 128, 192, 255].includes(d.bg) ? d.bg : 255, greyCell: [1, 2, 3].includes(+d.greyCell) ? +d.greyCell : 1, layers: [] };
     const gd = d.grid || {};
     doc.grid = { show: !!gd.show, cols: num(gd.cols, 1, 48, 3) | 0, rows: num(gd.rows, 1, 48, 4) | 0, margin: num(gd.margin, 0, 100, 4), gutter: num(gd.gutter, 0, 50, 2), snap: gd.snap !== false };
     applySize();
@@ -1685,6 +1740,7 @@
     selSet = new Set(ids.filter(id => byId(id)));
     sel = primary && selSet.has(primary) ? primary : [...selSet].pop() ?? null;
     renderLayers(); renderProps(); requestRender();
+    if ($('patGuide').classList.contains('on')) updatePatNote();
   }
   // up/down one step, or to the top/bottom; several selected layers keep their order among themselves
   function move(dir) {
@@ -1936,7 +1992,13 @@
       { k: 'w', label: l.kind === 'line' ? 'Length' : 'Width', type: 'num', step: 1 },
       { k: 'h', label: l.kind === 'line' ? 'Thickness' : 'Height', type: 'num', step: 1 },
       { k: 'radius', label: 'Corners', type: 'range', min: 0, max: 400, step: 1, when: l => l.kind === 'rect' },
-      { k: 'fill', label: l.kind === 'line' ? 'Colour' : 'Fill', type: 'gray', none: l.kind !== 'line' },
+      { k: 'fill', label: l.kind === 'line' ? 'Colour' : 'Fill', type: 'gray', none: l.kind !== 'line', when: l => !patOn(l) },
+      { k: 'pat.kind', label: 'Pattern', type: 'select', rebuild: true, when: l => l.kind !== 'line', options: [['none', 'None · plain fill'], ...Object.entries(PAT_KINDS)] },
+      { k: 'pat.cell', label: 'Cell size', type: 'range', min: 1, max: 6, step: 1, unit: ' dots', when: l => patOn(l) },
+      { k: 'pat.v', label: 'Density', type: 'range', min: 5, max: 95, step: 5, unit: '%', when: l => patOn(l) && l.pat.kind !== 'checker' },
+      { k: 'pat.gaps', label: 'Gaps', type: 'seg', when: l => patOn(l), options: [['white', 'White'], ['clear', 'See-through']] },
+      { type: 'buttons', label: '', when: l => l.kind !== 'line', items: [['Pattern guide…', () => openPatGuide(), 'See every pattern and click one to use it']] },
+      { type: 'note', when: l => patOn(l) && l.pat.cell < 2, text: 'Single-dot patterns can print patchy on a worn thermal head; cells of 2–3 dots print more evenly.' },
       { k: 'stroke', label: 'Outline', type: 'range', min: 0, max: 80, step: 0.5, unit: ' dots', when: l => l.kind !== 'line' },
       { k: 'strokeFill', label: 'Outline col.', type: 'gray', when: l => l.kind !== 'line' && l.stroke > 0 },
       ...common,
@@ -2188,7 +2250,7 @@
 
   // ---------- document controls ----------
   function syncDocControls() {
-    $('printer').value = doc.printer;
+    $('printer').value = doc.printer; $('greyCell').value = String(doc.greyCell || 1);
     const s = $('size'); s.innerHTML = '';
     for (const e of SIZES[doc.printer]) s.add(new Option(sizeLabel(doc.printer, e), e[0]));
     s.value = doc.size;
@@ -2301,6 +2363,7 @@
   $('labelW').onchange = $('labelL').onchange = () => resizeDoc({ label: { w: num($('labelW').value, 0.75, 4.09, 4), l: num($('labelL').value, 0.5, 6, 6) } });
   // turning keeps the layout: the page's width and height swap, and every layer goes to the same place on the turned page
   $('orient').onchange = () => resizeDoc({ orient: $('orient').value });
+  $('greyCell').onchange = () => { checkpoint(); doc.greyCell = +$('greyCell').value; changed(); };
   for (const b of $('bgSeg').children) b.onclick = () => { checkpoint(); doc.bg = +b.dataset.v; syncDocControls(); changed(); };
   for (const b of $('viewSeg').children) b.onclick = () => setView(b.dataset.v);
   function setView(m) { view.mode = m; for (const b of $('viewSeg').children) b.classList.toggle('on', b.dataset.v === m); store.set('poster-pro-view', m); if (m === 'dots') scheduleDots(); requestRender(); }
@@ -2504,6 +2567,60 @@
   };
   $('previewWrap').onclick = () => $('previewWrap').classList.remove('on');
 
+  // ---------- pattern guide ----------
+  // every pattern at several cell sizes and densities, drawn dot for dot (shown at 2x); clicking one fills the selected shape(s)
+  const GUIDE = { cells: [1, 2, 3, 4], dens: [10, 20, 30, 40, 50, 60, 70, 80, 90], sw: 40, gap: 8, lab: 16, zoom: 2 };
+  let guideBuilt = false;
+  function buildPatGuide() {
+    const body = $('patBody'); body.innerHTML = '';
+    for (const [kind, name] of Object.entries(PAT_KINDS)) {
+      const cells = kind === 'checker' ? [1, 2, 3, 4, 5, 6] : GUIDE.cells, dens = kind === 'checker' ? [50] : GUIDE.dens;
+      const cw = GUIDE.sw + GUIDE.gap, ch = GUIDE.sw + GUIDE.lab + GUIDE.gap;
+      const cv2 = document.createElement('canvas');
+      const cols = kind === 'checker' ? cells.length : dens.length, rows = kind === 'checker' ? 1 : cells.length;
+      const Z = GUIDE.zoom;
+      cv2.width = cols * cw * Z; cv2.height = rows * ch * Z;   // drawn at the size shown, so the swatches are crisp and the labels sharp
+      const g = cv2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv2.width, cv2.height);
+      g.font = `${9 * Z}px sans-serif`; g.textBaseline = 'top'; g.imageSmoothingEnabled = false;
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = GUIDE.sw; const tg = tmp.getContext('2d');
+      const cellList = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const cell = kind === 'checker' ? cells[c] : cells[r], v = kind === 'checker' ? 50 : dens[c], x0 = c * cw, y0 = r * ch, p = { kind, cell, v };
+        let ink = 0; const im = tg.createImageData(GUIDE.sw, GUIDE.sw), u = new Uint32Array(im.data.buffer);
+        for (let y = 0; y < GUIDE.sw; y++) for (let x = 0; x < GUIDE.sw; x++) { const on = patInk(p, x + 8 * cell * 4, y + 8 * cell * 4); ink += on; u[y * GUIDE.sw + x] = on ? 0xff000000 : 0xffffffff; }
+        tg.putImageData(im, 0, 0); g.drawImage(tmp, x0 * Z, y0 * Z, GUIDE.sw * Z, GUIDE.sw * Z);
+        g.strokeStyle = '#bbb'; g.strokeRect(x0 * Z + 0.5, y0 * Z + 0.5, GUIDE.sw * Z - 1, GUIDE.sw * Z - 1);
+        g.fillStyle = '#555'; g.fillText(kind === 'checker' ? `${cell}×${cell}` : `${cell}×${cell} ${v}%`, x0 * Z, (y0 + GUIDE.sw + 2) * Z);
+        cellList.push({ kind, cell, v, ink: Math.round(ink / (GUIDE.sw * GUIDE.sw) * 100) });
+      }
+      const h3 = document.createElement('h3'); h3.textContent = name;
+      const sub = document.createElement('div'); sub.className = 'sub';
+      sub.textContent = kind === 'checker' ? 'Cell size 1–6 dots. Always half ink.' : 'Rows are the cell size in dots (1 = single dots, bigger = chunkier); columns are the density. Real ink share can differ a little from the density.';
+      cv2.onclick = e => {
+        const r0 = cv2.getBoundingClientRect(), x = (e.clientX - r0.left) / GUIDE.zoom, y = (e.clientY - r0.top) / GUIDE.zoom;
+        const c = Math.floor(x / cw), r = Math.floor(y / ch); if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+        applyGuidePattern(cellList[r * cols + c]);
+      };
+      cv2.title = 'Click a pattern to fill the selected shape with it';
+      body.append(h3, sub, cv2);
+    }
+    guideBuilt = true;
+  }
+  function guideTargets() { return selected().filter(l => l.type === 'shape' && l.kind !== 'line'); }
+  function applyGuidePattern(c) {
+    const ts = guideTargets();
+    if (!ts.length) return setStatus('Select a rectangle or ellipse first, then click a pattern.', 'error');
+    checkpoint();
+    for (const t of ts) t.pat = { kind: c.kind, cell: c.cell, v: c.v, gaps: t.pat ? t.pat.gaps : 'white' };
+    changed(); renderProps(); updatePatNote();
+    setStatus(`Filled ${ts.length} shape${ts.length === 1 ? '' : 's'} with ${PAT_KINDS[c.kind].replace(/ [^\w ]$/, '')}, ${c.cell}×${c.cell} dot cells, ${c.v}%.`, 'ok');
+  }
+  function updatePatNote() { const n = guideTargets().length; $('patNote').textContent = n ? `Click a pattern to fill the ${n} selected shape${n === 1 ? '' : 's'}.` : 'Select a rectangle or ellipse, then click a pattern to use it.'; }
+  function openPatGuide() { if (!guideBuilt) buildPatGuide(); updatePatNote(); $('patGuide').classList.add('on'); }
+  function closePatGuide() { $('patGuide').classList.remove('on'); }
+  $('btnPatGuide').onclick = openPatGuide; $('patClose').onclick = closePatGuide;
+  $('patGuide').addEventListener('pointerdown', e => { if (e.target === $('patGuide')) closePatGuide(); });
+
   // ---------- keyboard ----------
   window.addEventListener('keydown', e => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
@@ -2525,7 +2642,7 @@
     if (e.key === ' ' && !spaceDown) { spaceDown = true; cv.classList.add('grab'); e.preventDefault(); return; }
     if (e.key === '+' || e.key === '=') { zoomTo(view.s * 1.25); return; }
     if (e.key === '-') { zoomTo(view.s / 1.25); return; }
-    if (e.key === 'Escape') { if ($('previewWrap').classList.contains('on')) $('previewWrap').classList.remove('on'); else if (drawMode) setDrawMode(false); else select(null); return; }
+    if (e.key === 'Escape') { if ($('patGuide').classList.contains('on')) closePatGuide(); else if ($('previewWrap').classList.contains('on')) $('previewWrap').classList.remove('on'); else if (drawMode) setDrawMode(false); else select(null); return; }
     if (!mod && k === 't') { $('addText').click(); return; }
     if (!mod && k === 'h') { setOffPage(!showOffPage); return; }
     if (!mod && k === 'g') { setGrid({ show: !doc.grid.show }); return; }

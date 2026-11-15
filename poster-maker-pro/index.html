@@ -1,0 +1,2564 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poster Maker Pro</title>
+  <style>
+    :root { --bg: #f4f2ee; --panel: #fff; --field: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #dddad3; --line-strong: #b9b5ac; --accent: #1d1d1b; --on-accent: #fff; --sel: #2f6fed; --stage: #e4e1db; --hover: #f6f5f2; --sel-bg: #e9f0ff; --sel-line: #bcd0fb; --icon: #eee; --ok: #1d6b36; --ok-bg: #effaf2; --ok-line: #a7d7b5; --warn: #8a5a00; --warn-bg: #fff8e8; --warn-line: #ecd29a; --err: #b3261e; --ruler: #f7f6f3; --ruler-tick: #8a877f; --ruler-text: #5d5b55; color-scheme: light; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #1b1b1a; --panel: #242422; --field: #2e2e2b; --ink: #ecebe7; --muted: #a3a19a; --line: #3b3a37; --line-strong: #5a5853; --accent: #ecebe7; --on-accent: #1b1b1a; --sel: #6d9bff; --stage: #121211; --hover: #2f2f2c; --sel-bg: #253353; --sel-line: #3d5a9a; --icon: #34342f; --ok: #7fd49a; --ok-bg: #1d3325; --ok-line: #2f5a3d; --warn: #f0c46c; --warn-bg: #3a2f17; --warn-line: #6b5420; --err: #ff8a80; --ruler: #242422; --ruler-tick: #77756e; --ruler-text: #b4b2aa; color-scheme: dark; } }
+    :root[data-theme=dark] { --bg: #1b1b1a; --panel: #242422; --field: #2e2e2b; --ink: #ecebe7; --muted: #a3a19a; --line: #3b3a37; --line-strong: #5a5853; --accent: #ecebe7; --on-accent: #1b1b1a; --sel: #6d9bff; --stage: #121211; --hover: #2f2f2c; --sel-bg: #253353; --sel-line: #3d5a9a; --icon: #34342f; --ok: #7fd49a; --ok-bg: #1d3325; --ok-line: #2f5a3d; --warn: #f0c46c; --warn-bg: #3a2f17; --warn-line: #6b5420; --err: #ff8a80; --ruler: #242422; --ruler-tick: #77756e; --ruler-text: #b4b2aa; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+    button, select, input, textarea { font: inherit; color: var(--ink); }
+    button, select, input[type=number], input[type=text], input[type=search], textarea { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--field); }
+    button { cursor: pointer; white-space: nowrap; }
+    button:hover:not(:disabled) { border-color: var(--line-strong); }
+    button:disabled { opacity: .45; cursor: default; }
+    button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+    button.on { background: var(--ink); color: var(--on-accent); border-color: var(--ink); }
+    input[type=number] { width: 68px; padding: 4px 6px; }
+    input[type=range] { flex: 1; min-width: 60px; accent-color: var(--ink); }
+    header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+    header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 700; }
+    header .sep { width: 1px; height: 24px; background: var(--line); margin: 0 2px; }
+    header .grow { flex: 1; }
+    .chip { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--field); }
+    .chip[data-kind=ok] { color: var(--ok); border-color: var(--ok-line); background: var(--ok-bg); }
+    .chip[data-kind=warn] { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
+    main { display: grid; grid-template-columns: 250px 1fr 300px; min-height: 0; }
+    aside { background: var(--panel); overflow-y: auto; min-height: 0; }
+    aside.left { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+    aside.right { border-left: 1px solid var(--line); }
+    section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    section h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    section h2 .grow { flex: 1; }
+    .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tools button { text-align: left; }
+    #layers { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
+    #layers li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; cursor: pointer; user-select: none; border: 1px solid transparent; }
+    #layers li:hover { background: var(--hover); }
+    #layers li.sel { background: var(--sel-bg); border-color: var(--sel-line); }
+    #layers li.hidden .nm { opacity: .45; }
+    #layers li.grouped { border-left: 3px solid var(--sel-line); border-radius: 0 7px 7px 0; margin-left: 4px; }
+    #layers li.grouped.gstart { margin-top: 4px; }
+    #layers li.drop-above { box-shadow: inset 0 2px 0 var(--sel); }
+    #layers li.drop-below { box-shadow: inset 0 -2px 0 var(--sel); }
+    #layers .ic { width: 26px; height: 26px; flex: none; border-radius: 4px; background: var(--icon) center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
+    #layers .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    #layers .nm input { width: 100%; padding: 1px 4px; }
+    #layers .tg { border: 0; background: none; padding: 2px 4px; color: var(--muted); font-size: 13px; opacity: .55; }
+    #layers .tg.off { opacity: 1; color: var(--ink); }
+    #layers li:hover .tg { opacity: 1; }
+    .layerBtns { display: flex; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
+    .layerBtns button { flex: 1; padding: 5px 4px; }
+    #stageWrap { position: relative; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; }
+    #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    #stage.panning { cursor: grabbing; }
+    #stage.grab { cursor: grab; }
+    #dropHint { position: absolute; inset: 12px; border: 3px dashed var(--sel); border-radius: 14px; display: none; align-items: center; justify-content: center; font-size: 18px; color: var(--sel); background: #2f6fed14; pointer-events: none; }
+    #dropHint.on { display: flex; }
+    .row { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+    .row > label:first-child { width: 74px; flex: none; color: var(--muted); font-size: 12.5px; }
+    .row.full > * { flex: 1; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0; }
+    textarea { width: 100%; min-height: 70px; resize: vertical; }
+    .swatches { display: flex; gap: 4px; }
+    .swatches button { width: 24px; height: 24px; padding: 0; border-radius: 5px; border: 2px solid var(--line); }
+    .swatches button.on { outline: 2px solid var(--sel); outline-offset: 1px; }
+    .swatches button.none { background: linear-gradient(135deg, #fff 45%, #d33 45% 55%, #fff 55%); }
+    .seg { display: inline-flex; }
+    .seg button { border-radius: 0; margin-left: -1px; padding: 4px 9px; }
+    .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
+    .seg button:last-child { border-radius: 0 7px 7px 0; }
+    .fontBtn { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+    #fontPop { position: fixed; z-index: 30; width: 340px; max-height: 70vh; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px #0003; display: none; flex-direction: column; }
+    #fontPop.on { display: flex; }
+    #fontPop .top { padding: 8px; border-bottom: 1px solid var(--line); display: flex; gap: 6px; }
+    #fontPop .top input { flex: 1; }
+    #fontList { overflow-y: auto; padding: 4px; }
+    #fontList .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px 2px; }
+    #fontList .f { padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #fontList .f:hover, #fontList .f.cur { background: var(--sel-bg); }
+    #fontList .f .s { font-size: 21px; display: block; line-height: 1.25; }
+    #fontList .f .n { font-size: 11.5px; color: var(--muted); }
+    footer { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12.5px; color: var(--muted); }
+    footer .grow { flex: 1; }
+    footer button { padding: 2px 8px; font-size: 12.5px; }
+    footer input[type=number] { width: 62px; padding: 2px 4px; font-size: 12.5px; }
+    #status[data-kind=error] { color: var(--err); }
+    #status[data-kind=ok] { color: var(--ok); }
+    #previewWrap { position: fixed; inset: 0; background: #000c; display: none; align-items: flex-start; justify-content: center; z-index: 40; cursor: zoom-out; padding: 24px; overflow: auto; }
+    #previewWrap.on { display: flex; }
+    #pv { image-rendering: pixelated; background: #fff; max-width: none; box-shadow: 0 0 0 1px #fff3; }
+    label:has(> .darkness-bold) { display: none; }
+    .stats { color: var(--muted); font-size: 12px; margin: 4px 0; }
+    kbd { background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+    @media (max-width: 1000px) { main { grid-template-columns: 210px 1fr 260px; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Poster Maker Pro</h1>
+  <select id="printer" title="Which printer this poster is for">
+    <option value="epson">Epson receipt (80 mm roll)</option>
+    <option value="zebra">Zebra labels (4 in)</option>
+  </select>
+  <select id="size" title="Poster size, in printer dots"></select>
+  <span id="customWrap" style="display:none"><input type="number" id="customMm" min="8" max="1750" step="1" value="300"> mm long</span>
+  <span id="ratioWrap" style="display:none" title="Width : height of the poster as you see it"><input type="number" id="ratioW" min="0.1" max="100" step="0.1" value="3"> : <input type="number" id="ratioH" min="0.1" max="100" step="0.1" value="2"></span>
+  <span id="labelWrap" style="display:none" title="Label width (across the printer) × length, in inches"><input type="number" id="labelW" min="0.75" max="4.09" step="0.05" value="4"> × <input type="number" id="labelL" min="0.5" max="6" step="0.05" value="6"> in</span>
+  <select id="orient" title="Sideways lays the poster along the paper, so its height uses the full print width: a wide poster gets far more dots">
+    <option value="up">Upright</option>
+    <option value="cw">Sideways · top to the right</option>
+    <option value="ccw">Sideways · top to the left</option>
+  </select>
+  <span class="sep"></span>
+  <button id="btnNew" title="Start a new, empty poster">New</button>
+  <button id="btnOpen" title="Open a saved project (Ctrl+O), including files saved by the old Poster Maker apps">Open…</button>
+  <button id="btnSave" title="Save the project with its images as one file (Ctrl+S)">Save…</button>
+  <button id="btnExport" title="Save what the preview shows as a PNG">Export PNG</button>
+  <input type="file" id="fileOpen" accept=".json,application/json" hidden>
+  <span class="sep"></span>
+  <button id="btnUndo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+  <button id="btnRedo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+  <span class="grow"></span>
+  <button id="btnTheme" title="Light, dark, or follow the computer's setting">◐ Auto</button>
+  <span class="chip" id="prChip">Checking printer…</span>
+  <button id="btnPreview" title="Show the exact dots the printer will print">Preview dots</button>
+  <button id="btnPrint" class="primary">Print</button>
+</header>
+
+<main>
+  <aside class="left">
+    <section>
+      <h2>Add</h2>
+      <div class="tools">
+        <button id="addImage" title="Add one or more images (you can also drop or paste them)">🖼 Image…</button>
+        <button id="addText" title="Add text (T)">T Text</button>
+        <button id="addRect">▭ Rectangle</button>
+        <button id="addEllipse">◯ Ellipse</button>
+        <button id="addLine">― Line</button>
+        <button id="addVText" title="Add vertical text">縦 Vertical</button>
+        <button id="addDraw" title="Draw by hand (B). Drawing again on a selected drawing adds to it.">✎ Draw</button>
+        <button id="addQR" title="Add a QR code">▦ QR code</button>
+        <button id="addBar" title="Add a Code 128 barcode">║ Barcode</button>
+        <button id="addCrunch" title="A filter layer that crunches the dots of everything below it, inside its box">▒ Crunch</button>
+      </div>
+      <input type="file" id="fileImage" accept="image/*" multiple hidden>
+    </section>
+    <section style="flex:1;display:flex;flex-direction:column;min-height:0;border-bottom:0;padding-bottom:4px">
+      <h2>Layers <span class="grow"></span><span id="layerCount" style="text-transform:none;letter-spacing:0"></span></h2>
+      <ul id="layers"></ul>
+    </section>
+    <div class="layerBtns">
+      <button id="lUp" title="Bring forward (Ctrl+])">▲</button>
+      <button id="lDown" title="Send backward (Ctrl+[)">▼</button>
+      <button id="lDup" title="Duplicate (Ctrl+D)">Duplicate</button>
+      <button id="lDel" title="Delete (Del)">Delete</button>
+    </div>
+  </aside>
+
+  <div id="stageWrap">
+    <canvas id="stage"></canvas>
+    <div id="dropHint">Drop images to add them as layers</div>
+  </div>
+
+  <aside class="right">
+    <div id="props"></div>
+    <section id="docSection">
+      <h2>Page</h2>
+      <div class="row"><label>Background</label>
+        <span class="seg" id="bgSeg"><button data-v="255">White</button><button data-v="192" title="Prints as a light, even dot pattern">Light grey</button><button data-v="128" title="Prints as an even 50% dot pattern">Grey</button><button data-v="0">Black</button></span></div>
+      <div class="row"><label>Snapping</label><label><input type="checkbox" id="snapOn" checked> Snap to page and layers</label></div>
+      <div class="hint">Hold <kbd>Alt</kbd> while dragging to place freely.</div>
+      <div class="row"><label>Rulers</label><label><input type="checkbox" id="rulersOn" checked> Show rulers in mm</label></div>
+      <div class="row"><label>Grid</label><label><input type="checkbox" id="gridOn"> Show a layout grid</label></div>
+      <div id="gridOpts">
+        <div class="row"><label>Columns</label><input type="number" id="gridCols" min="1" max="48" value="3"></div>
+        <div class="row"><label>Rows</label><input type="number" id="gridRows" min="1" max="48" value="4"></div>
+        <div class="row"><label>Margin</label><input type="number" id="gridMargin" min="0" max="100" step="0.5" value="4"> <span class="hint">mm all round</span></div>
+        <div class="row"><label>Gutter</label><input type="number" id="gridGutter" min="0" max="50" step="0.5" value="2"> <span class="hint">mm between cells</span></div>
+        <div class="row"><label>Snap</label><label><input type="checkbox" id="gridSnap" checked> Snap to the grid</label></div>
+        <div class="hint">The grid sits on top of everything as a guide and never prints. <kbd>G</kbd> shows or hides it.</div>
+      </div>
+      <div class="row"><label>Tiles across</label><input type="number" id="tileCols" min="1" max="8" value="1" title="Pieces across"></div>
+      <div class="row" id="tileRowsWrap"><label>Tiles down</label><input type="number" id="tileRows" min="1" max="8" value="1" title="Pieces down"></div>
+      <div class="row"><label></label><label><input type="checkbox" id="tileMarks"> Number each piece</label></div>
+      <div class="hint" id="tileHint">A big poster printed in pieces: each strip or label prints on its own, to be put together afterwards.</div>
+    </section>
+    <section id="mergeSection">
+      <h2>Data merge</h2>
+      <div class="row"><button id="btnCsv" title="Load a spreadsheet saved as CSV: one print per row">Load CSV…</button><button id="btnCsvClear">Clear</button>
+        <input type="file" id="fileCsv" accept=".csv,.tsv,text/csv,text/plain" hidden></div>
+      <div id="mergeBody" class="hint">Put <kbd>{{column}}</kbd> in any text, QR code or barcode, then load a CSV to print one poster per row.</div>
+    </section>
+    <section id="printSection">
+      <h2>Print</h2>
+      <div id="epsonOpts"><div id="darknessHost"></div></div>
+      <div id="zebraOpts">
+        <div class="row"><label>Copies</label><input type="range" id="zCopies" min="1" max="20" value="1"><input type="number" id="zCopiesN" min="1" max="50" value="1"></div>
+        <div class="row"><label>Darkness</label><input type="range" id="zDark" min="0" max="30" value="28"><input type="number" id="zDarkN" min="0" max="30" value="28"></div>
+        <div class="row"><label>Speed</label><select id="zSpeed" title="How fast the label goes through. Slower gives each dot longer on the head, so it prints darker and cleaner">
+          <option value="2">2 in/s · slowest, darkest (default)</option><option value="3">3 in/s · standard</option><option value="4">4 in/s</option><option value="5">5 in/s · fastest, lightest</option></select></div>
+        <div class="stats">Defaults (2 in/s, darkness 28) suit BPA/BPS-free labels. 30 is only a little darker and adds head wear; higher darkness can smudge fine detail.</div>
+        <div class="row"><label>Solid black</label><select id="zFill" title="Large flat black areas are the hardest thing for a tired thermal head to print evenly (streaks, bands). A fine pattern breaks them up. Text, lines and edges stay solid.">
+          <option value="none">Print as designed</option><option value="light">Light texture · 1 dot in 8 left white</option><option value="medium">Medium texture · 1 dot in 4</option><option value="strong">Strong texture · half the dots</option></select></div>
+        <div class="stats">Zebra-friendly fill: only areas wider than about 1 mm of solid black are textured. Thin text, lines and the edges of shapes stay fully black. Check it in Print dots view.</div>
+        <div class="row"><label>Print on</label><select id="sheetSize" title="Put several of a small design on one bigger label">
+          <option value="none">Its own size of label</option><option value="4x6">4 × 6 in labels, several per label</option><option value="4x4">4 × 4 in labels, several per label</option></select></div>
+        <div id="sheetOpts">
+          <div class="row"><label>Fill with</label><select id="sheetFill">
+            <option value="same">Copies of the same</option><option value="next">The next pieces / CSV rows</option></select></div>
+          <div class="row"><label>Gap</label><input type="number" id="sheetGap" min="0" max="20" step="0.5" value="0"> <span class="hint">mm between copies</span></div>
+          <div class="row"><label>Cut lines</label><label><input type="checkbox" id="sheetCut" checked> Dotted lines between copies</label></div>
+          <div class="stats" id="sheetInfo"></div>
+        </div>
+      </div>
+      <div class="stats" id="prInfo"></div>
+    </section>
+    <section>
+      <h2>Shortcuts</h2>
+      <div class="hint">Scroll to zoom · drag empty space, <kbd>Space</kbd>-drag or middle-drag to pan · <kbd>Ctrl 0</kbd> fit · <kbd>Ctrl 1</kbd> actual dots · arrows nudge (<kbd>Shift</kbd> ×10) · <kbd>Shift</kbd> while rotating snaps 15° · <kbd>Alt</kbd> while scaling scales from the centre · double-click text to edit · <kbd>Shift</kbd>-click or <kbd>Shift</kbd>-drag to select several · <kbd>Ctrl G</kbd> group, <kbd>Ctrl E</kbd> merge, <kbd>Ctrl A</kbd> all · <kbd>G</kbd> grid · <kbd>H</kbd> show/hide what's off the page · <kbd>B</kbd> draw, <kbd>E</kbd> eraser, <kbd>Esc</kbd> stop drawing.</div>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <span id="status">Ready.</span>
+  <span class="grow"></span>
+  <span id="cursorPos"></span>
+  <span id="docInfo"></span>
+  <span class="seg" id="viewSeg" title="What the canvas shows">
+    <button data-v="design">Design</button><button data-v="dots">Print dots</button>
+  </span>
+  <button id="zOut" title="Zoom out (-)">−</button>
+  <input type="number" id="zoomPct" min="2" max="6400" step="10" title="Zoom: 100% shows one printer dot per screen pixel">%
+  <button id="zIn" title="Zoom in (+)">+</button>
+  <button id="zFit" title="Fit the page in the window (Ctrl+0)">Fit</button>
+  <button id="zReal" title="Show the page at its printed size on screen">Paper size</button>
+  <button id="gridBtn" title="Show or hide the layout grid (G); set it up in the Page panel">Grid</button>
+  <button id="offPage" title="Show or hide the parts of layers that hang off the page (they never print) — H">Off-page: hidden</button>
+</footer>
+
+<div id="fontPop">
+  <div class="top"><input type="search" id="fontSearch" placeholder="Search installed fonts…"><button id="fontRefresh" title="Look again for newly installed fonts">↻</button></div>
+  <div id="fontList"></div>
+</div>
+<div id="previewWrap"><canvas id="pv"></canvas></div>
+
+<script src="../illustrated-printer/dither.js"></script>
+<script src="../shared/darkness.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const num = (v, a, b, d) => { const n = +v; return Number.isFinite(n) ? clamp(n, a, b) : d; };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const RAD = Math.PI / 180;
+  const grayCss = v => `rgb(${v},${v},${v})`;
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+  function setStatus(msg, kind) { const s = $('status'); s.textContent = msg; s.dataset.kind = kind || ''; }
+
+  // ---------- printers and sizes (all sizes in printer dots, 203 dpi) ----------
+  const DPI = 203, EPSON_W = 576, EPSON_MAX = 2400, EPSON_STRIP_MAX = 14000;
+  // Epson presets are '576xN': N rows along the roll, with the poster's shape when upright (it turns over when sideways).
+  // Zebra presets are 'WxL' in inches: label width across the print head × length along the feed.
+  const SIZES = {
+    epson: [
+      ['576x576', '1 : 1', 'Square'], ['576x768', '3 : 4'], ['576x815', '1 : √2', 'A-paper'], ['576x864', '2 : 3'],
+      ['576x1152', '1 : 2'], ['576x1728', '1 : 3'], ['576x2400', '', 'Long'], ['card', '3.5 : 2', 'Business card'], ['ratio', '', 'Custom ratio…'], ['custom', '', 'Custom length…'],
+    ],
+    zebra: [['4x6'], ['4x4'], ['4x3'], ['4x2'], ['3x2'], ['2x2'], ['custom', '', 'Custom size…']],
+  };
+  // presets that keep the poster's own shape (width : height) whichever way it lies on the roll
+  const FIXED_RATIOS = { card: { w: 3.5, h: 2 } };
+  const sideways = () => doc.orient !== 'up';
+  const flipRatio = r => r.includes(':') ? r.split(' : ').reverse().join(' : ') : r;
+  // menu text for a size, as the poster will look in the current orientation
+  function sizeLabel(printer, [key, ratio = '', name = '']) {
+    if (key === 'ratio' || key === 'custom') return name;
+    const side = sideways();
+    if (printer === 'epson' && FIXED_RATIOS[key]) {
+      const r = FIXED_RATIOS[key], k = side ? r.w / r.h : r.h / r.w, mm = [72, Math.round(72 * k)], [a, b] = side ? [mm[1], mm[0]] : mm;
+      return [name, ratio, `${a} × ${b} mm`].join(' · ');
+    }
+    if (printer === 'epson') {
+      const mm = [72, Math.round(+key.split('x')[1] / 8)], [a, b] = side ? [mm[1], mm[0]] : mm;
+      return [side ? flipRatio(ratio) : ratio, name, `${a} × ${b} mm`].filter(Boolean).join(' · ');
+    }
+    const [w, l] = key.split('x');
+    return `${w} × ${l} in label` + (side ? ' · sideways' : '');
+  }
+  // -> {across, along}: dots across the print head (whole bytes) and along the paper
+  function sizeDims() {
+    if (doc.printer === 'epson') {
+      let along;
+      if (doc.size === 'custom') along = Math.round(doc.customMm * 8);
+      else if (doc.size === 'ratio' || FIXED_RATIOS[doc.size]) {
+        const r = FIXED_RATIOS[doc.size] || doc.ratio;
+        along = Math.round(EPSON_W * (sideways() ? r.w / r.h : r.h / r.w));
+      }
+      else along = +doc.size.split('x')[1];
+      return { across: EPSON_W, along: clamp(along, 8, EPSON_STRIP_MAX) };
+    }
+    const [w, l] = doc.size === 'custom' ? [doc.label.w, doc.label.l] : doc.size.split('x').map(Number);
+    return { across: Math.min(832, Math.round(w * DPI) >> 3 << 3), along: Math.floor(l * DPI) };
+  }
+
+  // the whole page: one piece (a strip or label), or a grid of them printed one by one. Sideways, the page is turned a quarter:
+  // its height runs across the paper.
+  function applySize() {
+    const t = sizeDims(), side = sideways();
+    if (doc.printer === 'epson') { if (side) doc.tiles.cols = 1; else doc.tiles.rows = 1; }   // the roll is as long as it needs to be
+    doc.tw = side ? t.along : t.across; doc.th = side ? t.across : t.along;
+    doc.w = doc.tw * doc.tiles.cols; doc.h = doc.th * doc.tiles.rows;
+  }
+
+  // ---------- document ----------
+  // layer: { id, type: image|text|shape|draw|code, name, visible, locked, x, y (centre, dots), rot (deg), opacity,
+  //          print: photo|sharp|pattern, invert: none|self|below, ... }
+  const assets = new Map();   // id -> { src, img }
+  let doc = { printer: 'epson', size: '576x864', customMm: 300, ratio: { w: 3, h: 2 }, label: { w: 4, l: 6 }, orient: 'up', sheet: { size: 'none', fill: 'same', gap: 0, cut: true }, tiles: { cols: 1, rows: 1 }, tileMarks: false, merge: null, bg: 255,
+    grid: { show: false, cols: 3, rows: 4, margin: 4, gutter: 2, snap: true }, layers: [] };
+  applySize();
+  let sel = null;             // the selected layer's id (the last one clicked, when several are selected)
+  let selSet = new Set();     // every selected layer's id
+  // the one selected layer, or null when none or several are selected
+  const L = () => selSet.size === 1 ? doc.layers.find(l => l.id === sel) || null : null;
+  const selected = () => doc.layers.filter(l => selSet.has(l.id));
+  const groupOf = l => l.group ? doc.layers.filter(o => o.group === l.group) : [l];
+  const byId = id => doc.layers.find(l => l.id === id);
+
+  const defaultTone = () => ({ dither: 'atkinson', autoLevels: true, autoTone: true, ink: 34, contrast: 100, bright: 0, lighten: 30, threshold: 128 });
+  const baseLayer = type => ({ id: uid(), type, name: '', visible: true, locked: false, x: doc.w / 2, y: doc.h / 2, rot: 0, opacity: 1, print: 'sharp', invert: 'none' });
+
+  function newText(over = {}) {
+    const s = Math.round(Math.min(doc.tw, doc.th) / 8);
+    return { ...baseLayer('text'),
+      text: 'Text', font: defaultFamily(), fontStyle: 'Regular', size: s, track: 0, lead: 115, pad: 0, wrap: 0, dir: 'h', cols: 'rtl', arc: 0,
+      align: 'center', upper: false, fill: 0, stroke: 0, strokeFill: 255, box: -1, spin: 0, jitter: 0, seed: 1, ...over };
+  }
+  function newShape(kind) {
+    const s = Math.round(Math.min(doc.tw, doc.th) * 0.5);
+    const base = { ...baseLayer('shape'), kind, w: s, h: kind === 'line' ? 6 : s, radius: 0, fill: 0, stroke: 0, strokeFill: 0 };
+    if (kind === 'rect') Object.assign(base, { fill: -1, stroke: 8 });
+    if (kind === 'ellipse') Object.assign(base, { fill: 0 });
+    return base;
+  }
+  // a filter: crunches the dots of every layer below it, inside its own box
+  const newFilter = () => ({ ...baseLayer('filter'), w: doc.w, h: doc.h, kind: 'pixelate', size: 6, amount: 50, style: 'solid', seed: 1 });
+  const FILTERS = { pixelate: 'Pixelate', noise: 'Noise / grain', glitch: 'Glitch (shifted bands)', thicken: 'Thicken (bolder)', thin: 'Thin (lighter)', scanlines: 'Scan lines' };
+  // freehand: strokes of [x, y, pressure] points in the layer's own units (times scale = dots)
+  const newDraw = () => ({ ...baseLayer('draw'), name: 'Drawing', scale: 1, strokes: [] });
+  // QR code or Code 128 barcode; module = dots per module, barH = bar height in dots
+  function newCode(kind) {
+    return { ...baseLayer('code'), kind, data: kind === 'qr' ? 'https://example.com' : '12345678', ecc: 'M', module: kind === 'qr' ? 6 : 3,
+      barH: 120, caption: kind === 'code128', capSize: 24, bg: true };
+  }
+
+  // ---------- data merge: {{column}} in text and codes is filled from the current CSV row ----------
+  function resolve(s) {
+    const m = doc.merge;
+    if (!m || !m.rows.length || s.indexOf('{{') < 0) return s;
+    const row = m.rows[clamp(m.cur, 0, m.rows.length - 1)];
+    return s.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (all, k) => { const i = m.headers.indexOf(k); return i >= 0 ? (row[i] ?? '') : all; });
+  }
+
+  // ---------- fonts (installed on this computer, served by server.py) ----------
+  let FACES = [], FAMILIES = new Map(), fontsVersion = 0;
+  const loadedFaces = new Map();   // id -> 'loading' | 'ok' | 'err'
+  const FALLBACK_FAMILIES = ['sans-serif', 'serif', 'monospace', 'cursive'];
+  async function loadFontList(refresh) {
+    try {
+      const j = await (await fetch('/api/fonts' + (refresh ? '?refresh=1' : ''))).json();
+      FACES = j.faces || [];
+    } catch { FACES = []; }
+    FAMILIES = new Map();
+    for (const f of FACES) { if (!FAMILIES.has(f.family)) FAMILIES.set(f.family, []); FAMILIES.get(f.family).push(f); }
+    if (!FACES.length) for (const fam of FALLBACK_FAMILIES) FAMILIES.set(fam, [{ id: null, family: fam, style: 'Regular', weight: 400, italic: false }]);
+  }
+  function defaultFamily() {
+    for (const f of ['Anton', 'Impact', 'Bebas Neue', 'Oswald', 'DejaVu Sans', 'Noto Sans', 'Liberation Sans']) if (FAMILIES.has(f)) return f;
+    return FAMILIES.keys().next().value || 'sans-serif';
+  }
+  function regularOf(faces) {
+    return faces.find(f => !f.italic && /^(regular|book|normal|roman)$/i.test(f.style)) || faces.slice().sort((a, b) => (a.italic - b.italic) || Math.abs(a.weight - 400) - Math.abs(b.weight - 400))[0];
+  }
+  function faceOf(l) {
+    const faces = FAMILIES.get(l.font);
+    if (!faces) return null;
+    return faces.find(f => f.style === l.fontStyle) || regularOf(faces);
+  }
+  function ensureFace(face) {
+    if (!face || face.id === null || loadedFaces.has(face.id)) return;
+    loadedFaces.set(face.id, 'loading');
+    const ff = new FontFace('pf' + face.id, `url(/api/font?id=${face.id})`, { weight: face.variable ? '1 1000' : String(face.weight), style: face.italic ? 'italic' : 'normal' });
+    ff.load().then(f => { document.fonts.add(f); loadedFaces.set(face.id, 'ok'); fontsVersion++; changed(false); })
+      .catch(() => { loadedFaces.set(face.id, 'err'); });
+  }
+  function fontCss(l, size = l.size) {
+    const f = faceOf(l);
+    if (!f || f.id === null) return `${size}px ${f ? f.family : 'sans-serif'}`;
+    ensureFace(f);
+    return `${f.italic ? 'italic ' : ''}${f.weight} ${size}px "pf${f.id}", sans-serif`;
+  }
+  const fontsReady = () => doc.layers.every(l => l.type !== 'text' || !faceOf(l) || faceOf(l).id === null || loadedFaces.get(faceOf(l).id) !== 'loading');
+
+  // ---------- text layout ----------
+  const mctx = document.createElement('canvas').getContext('2d');
+  const HAS_SPACING = 'letterSpacing' in CanvasRenderingContext2D.prototype;
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
+  const graphemes = s => seg ? [...seg.segment(s)].map(x => x.segment) : [...s];
+  const layCache = new WeakMap();
+  function setSpacing(g, px) { if (HAS_SPACING) g.letterSpacing = px + 'px'; }
+  function textLayout(l) {
+    const raw = resolve(l.text);
+    const key = [raw, l.font, l.fontStyle, l.size, l.track, l.lead, l.pad, l.wrap, l.dir, l.upper, l.arc, l.align, fontsVersion].join('\u0001');
+    const c = layCache.get(l);
+    if (c && c.key === key) return c;
+    const g = mctx, track = l.size * l.track / 100, pad = l.size * l.pad / 100;
+    g.font = fontCss(l); setSpacing(g, l.dir === 'h' ? track : 0);
+    const m = g.measureText('Hg'), asc = m.fontBoundingBoxAscent ?? l.size * 0.8, desc = m.fontBoundingBoxDescent ?? l.size * 0.2;
+    const text = l.upper ? raw.toUpperCase() : raw;
+    const paras = text.split('\n');
+    let out;
+    if (l.dir === 'h' && l.arc) out = arcLayout(l, g, paras, track, asc, desc, pad);
+    else if (l.dir === 'h') {
+      const width = s => s ? g.measureText(s).width - (HAS_SPACING ? track : 0) : 0;
+      const lines = [];
+      for (const p of paras) {
+        if (!(l.wrap > 0)) { lines.push(p); continue; }
+        let cur = '';
+        for (const word of p.split(/(\s+)/)) {
+          const next = cur + word;
+          if (cur.trim() && width(next.trimEnd()) > l.wrap) { lines.push(cur.trimEnd()); cur = word.trimStart(); } else cur = next;
+        }
+        lines.push(cur.trimEnd());
+      }
+      const widths = lines.map(width), lineH = l.size * l.lead / 100;
+      const cw = Math.max(l.wrap > 0 ? l.wrap : 0, ...widths, 1), ch = asc + desc + (lines.length - 1) * lineH;
+      out = { lines, widths, lineH, asc, desc, track, pad, cw, ch };
+    } else {
+      const cols = paras.map(graphemes), step = l.size + track, colStep = l.size * l.lead / 100;
+      const longest = Math.max(1, ...cols.map(c => c.length));
+      const cw = l.size + (cols.length - 1) * colStep, ch = longest * step - track;
+      out = { cols, step, colStep, track, pad, cw, ch: Math.max(ch, 1), asc, desc };
+    }
+    out.w = out.cw + 2 * pad; out.h = out.ch + 2 * pad; out.key = key;
+    layCache.set(l, out);
+    return out;
+  }
+  // where each letter sits, by the centre of its box: [{ ch, x, y, rot (radians) }] in the layer's own coordinates
+  function letterPlaces(l) {
+    const t = textLayout(l);
+    if (t.places) return t.places;
+    const { w, h, pad } = t, o = (t.desc - t.asc) / 2, out = [];
+    if (t.glyphs) for (const gl of t.glyphs) out.push({ ch: gl.ch, x: gl.x - o * Math.sin(gl.rot), y: gl.y + o * Math.cos(gl.rot), rot: gl.rot });
+    else if (l.dir === 'h') {
+      const g = mctx, sp = HAS_SPACING ? t.track : 0, left = -w / 2 + pad;
+      g.font = fontCss(l); setSpacing(g, t.track);
+      t.lines.forEach((s, i) => {
+        const x = l.align === 'left' ? left : l.align === 'right' ? left + t.cw - t.widths[i] : left + (t.cw - t.widths[i]) / 2;
+        const y = -h / 2 + pad + t.asc + i * t.lineH + o;
+        let pre = '';
+        for (const ch of graphemes(s)) { out.push({ ch, x: x + (pre ? g.measureText(pre).width : 0) + (g.measureText(ch).width - sp) / 2, y, rot: 0 }); pre += ch; }
+      });
+    } else t.cols.forEach((col, i) => {
+      const cx = l.cols === 'ltr' ? -w / 2 + pad + l.size / 2 + i * t.colStep : w / 2 - pad - l.size / 2 - i * t.colStep;
+      const off = l.align === 'left' ? 0 : l.align === 'right' ? t.ch - (col.length * t.step - t.track) : (t.ch - (col.length * t.step - t.track)) / 2;
+      col.forEach((ch, j) => out.push({ ch, x: cx, y: -h / 2 + pad + off + j * t.step + l.size / 2, rot: 0 }));
+    });
+    return (t.places = out);
+  }
+  // a repeatable random number 0..1 for (seed, n)
+  function hashRand(seed, n) {
+    let x = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(n + 1, 0xc2b2ae35);
+    x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); x ^= x >>> 15;
+    return (x >>> 0) / 4294967296;
+  }
+  // how far letter i turns, in radians: every letter by `spin`, plus its own random turn up to ±`jitter`
+  const letterTurn = (l, i) => ((l.spin || 0) + (l.jitter ? (hashRand(l.seed, i) * 2 - 1) * l.jitter : 0)) * RAD;
+  // text on a circle: the first line's baseline bends through `arc` degrees (positive arches up, negative sags like a smile);
+  // later lines follow on circles nearer or further from the centre. -> placed glyphs, centred on the block.
+  function arcLayout(l, g, paras, track, asc, desc, pad) {
+    const sign = l.arc > 0 ? 1 : -1, lineH = l.size * l.lead / 100;
+    const lines = paras.map(p => graphemes(p).map(ch => ({ ch, aw: g.measureText(ch).width })));
+    const lens = lines.map(cs => cs.reduce((s, c) => s + c.aw, 0) - (cs.length && HAS_SPACING ? track : 0));
+    const maxLen = Math.max(1, ...lens), R0 = maxLen / (Math.abs(l.arc) * RAD);
+    const glyphs = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    lines.forEach((cs, i) => {
+      const R = Math.max(l.size * 0.5, R0 - sign * i * lineH);
+      let s = l.align === 'left' ? -maxLen / 2 : l.align === 'right' ? maxLen / 2 - lens[i] : -lens[i] / 2;
+      for (const c of cs) {
+        const a = (s + (c.aw - (HAS_SPACING ? track : 0)) / 2) / R;
+        const x = R * Math.sin(a), y = sign * (R0 - R * Math.cos(a)), rot = sign * a;
+        glyphs.push({ ch: c.ch, x, y, rot });
+        const co = Math.cos(rot), si = Math.sin(rot), hw = c.aw / 2;
+        for (const [px, py] of [[-hw, -asc], [hw, -asc], [hw, desc], [-hw, desc]]) {
+          const gx = x + px * co - py * si, gy = y + px * si + py * co;
+          x0 = Math.min(x0, gx); x1 = Math.max(x1, gx); y0 = Math.min(y0, gy); y1 = Math.max(y1, gy);
+        }
+        s += c.aw;
+      }
+    });
+    if (!glyphs.length) { x0 = y0 = 0; x1 = y1 = 1; }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    for (const gl of glyphs) { gl.x -= cx; gl.y -= cy; }
+    return { glyphs, track, pad, cw: x1 - x0, ch: y1 - y0, asc, desc };
+  }
+
+  // ---------- QR codes and barcodes (made by server.py) ----------
+  const symCache = new Map();   // "kind|ecc|data" -> { modules } | { bars } | { error } | 'loading'
+  const symKey = l => `${l.kind}|${l.ecc}|${resolve(l.data)}`;
+  function fetchSymbol(l) {
+    const key = symKey(l), data = resolve(l.data);
+    if (symCache.has(key)) return Promise.resolve();
+    if (!data) { symCache.set(key, { error: 'empty' }); return Promise.resolve(); }
+    symCache.set(key, 'loading');
+    return fetch('/api/symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: l.kind, data, ecc: l.ecc }) })
+      .then(r => r.json()).then(j => symCache.set(key, j.error ? { error: j.error } : j))
+      .catch(e => symCache.set(key, { error: e.message }))
+      .then(() => changed(false));
+  }
+  function symbolOf(l) { const s = symCache.get(symKey(l)); if (s === undefined) fetchSymbol(l); return s && s !== 'loading' && !s.error ? s : null; }
+  const ensureSymbols = () => Promise.all(doc.layers.filter(l => l.type === 'code').map(fetchSymbol));
+  const QUIET = { qr: 2, code128: 10 };   // blank modules around the code, which scanners need
+  function codeLayout(l) {
+    const s = symbolOf(l), m = l.module, q = QUIET[l.kind];
+    if (l.kind === 'qr') { const n = s ? s.modules.length : 21; return { s, w: (n + 2 * q) * m, h: (n + 2 * q) * m }; }
+    const n = s ? s.bars.length : 90, cap = l.caption ? l.capSize * 1.25 : 0;
+    return { s, w: (n + 2 * q) * m, h: l.barH + cap + 2 * m, cap };
+  }
+
+  // ---------- freehand drawing ----------
+  function drawBounds(l) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const st of l.strokes) { const r = st.w / 2; for (const [x, y] of st.pts) { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); } }
+    return x0 === Infinity ? { x0: -10, y0: -10, x1: 10, y1: 10 } : { x0, y0, x1, y1 };
+  }
+  // strokes are kept centred on the layer's origin, so its box (and handles) stay around the drawing
+  function recentreDraw(l) {
+    const b = drawBounds(l), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    if (!cx && !cy) return;
+    for (const st of l.strokes) for (const p of st.pts) { p[0] -= cx; p[1] -= cy; }
+    const w = toWorld(l, { x: cx * l.scale, y: cy * l.scale }); l.x = w.x; l.y = w.y;
+  }
+  function strokePath(g, st) {
+    const p = st.pts;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], st.w * (st.pr ? p[0][2] : 1) / 2, 0, Math.PI * 2); g.fill(); return; }
+    if (st.pr) {   // pen pressure: each piece gets its own width
+      for (let i = 1; i < p.length; i++) { g.lineWidth = Math.max(0.5, st.w * (p[i - 1][2] + p[i][2]) / 2); g.beginPath(); g.moveTo(p[i - 1][0], p[i - 1][1]); g.lineTo(p[i][0], p[i][1]); g.stroke(); }
+      return;
+    }
+    g.lineWidth = st.w; g.beginPath(); g.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < p.length - 1; i++) g.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+    g.lineTo(p[p.length - 1][0], p[p.length - 1][1]); g.stroke();
+  }
+  // a drawing with eraser strokes is painted on its own canvas first, so the eraser only removes its own ink
+  const drawCache = new WeakMap();
+  function paintStrokes(g, l) {
+    for (const st of l.strokes) {
+      g.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
+      g.fillStyle = g.strokeStyle = st.erase ? '#000' : grayCss(st.c);
+      strokePath(g, st);
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  // ---------- geometry ----------
+  // the selection box when several layers are selected: an unturned pseudo-layer, so handles and transforms work as for one
+  function multiBox() {
+    const ls = selected().filter(l => l.visible);
+    if (selSet.size < 2 || !ls.length) return null;
+    const b = unionBox(ls);
+    return { id: '__multi', type: 'multi', x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, rot: 0, bw: b.x1 - b.x0, bh: b.y1 - b.y0, visible: true, locked: ls.some(l => l.locked) };
+  }
+  function unionBox(ls, grow) {
+    const bs = ls.map(l => aabb(l, grow ? inkGrow(l) : 0));
+    return { x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.map(b => b.y0)), x1: Math.max(...bs.map(b => b.x1)), y1: Math.max(...bs.map(b => b.y1)) };
+  }
+  function layerSize(l) {
+    if (l.type === 'multi') return { w: Math.max(1, l.bw), h: Math.max(1, l.bh) };
+    if (l.type === 'image') {
+      const a = assets.get(l.asset), iw = a ? a.img.naturalWidth : 100, ih = a ? a.img.naturalHeight : 100, c = l.crop;
+      return { w: Math.max(1, iw * (1 - c.l - c.r) * l.scale * (l.sx ?? 1)), h: Math.max(1, ih * (1 - c.t - c.b) * l.scale * (l.sy ?? 1)) };
+    }
+    if (l.type === 'text') { const t = textLayout(l); return { w: t.w, h: t.h }; }
+    if (l.type === 'draw') { const b = drawBounds(l); return { w: Math.max(1, (b.x1 - b.x0) * l.scale), h: Math.max(1, (b.y1 - b.y0) * l.scale) }; }
+    if (l.type === 'code') { const c = codeLayout(l); return { w: c.w, h: c.h }; }
+    if (l.type === 'filter') return { w: Math.max(1, l.w), h: Math.max(1, l.h) };
+    return { w: l.w, h: l.kind === 'line' ? Math.max(1, l.h) : l.h };
+  }
+  const toWorld = (l, q) => { const c = Math.cos(l.rot * RAD), s = Math.sin(l.rot * RAD); return { x: l.x + q.x * c - q.y * s, y: l.y + q.x * s + q.y * c }; };
+  const toLocal = (l, p) => { const dx = p.x - l.x, dy = p.y - l.y, c = Math.cos(-l.rot * RAD), s = Math.sin(-l.rot * RAD); return { x: dx * c - dy * s, y: dx * s + dy * c }; };
+  function corners(l, grow = 0) {
+    const { w, h } = layerSize(l);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => toWorld(l, { x: a * (w / 2 + grow), y: b * (h / 2 + grow) }));
+  }
+  function aabb(l, grow = 0) {
+    const cs = corners(l, grow), xs = cs.map(p => p.x), ys = cs.map(p => p.y);
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  }
+  const inkGrow = l => l.type === 'text' ? l.stroke + l.size * (l.spin || l.jitter ? 0.5 : 0.15) + 2 : l.type === 'shape' ? 2 : 1;   // glyphs can overhang their box
+
+  // ---------- drawing ----------
+  // On screen, invert 'self' swaps the layer's own black and white; 'below' draws it as a negative with the difference blend, so
+  // its dark parts flip whatever is underneath. The print path does the same with dots (forPrint skips it here).
+  function drawLayer(g, l, forPrint) {
+    if (!forPrint && l.invert === 'below') return drawBelow(g, l);
+    g.save();
+    g.translate(l.x, l.y); g.rotate(l.rot * RAD); g.globalAlpha *= l.opacity;
+    if (!forPrint && (l.invert === 'self' || l.invert === 'below')) { g.filter = 'invert(1)'; if (l.invert === 'below') g.globalCompositeOperation = 'difference'; }
+    if (l.type === 'image') drawImageLayer(g, l, forPrint === true);
+    else if (l.type === 'text') drawText(g, l);
+    else if (l.type === 'draw') drawDrawing(g, l, forPrint);
+    else if (l.type === 'code') drawCode(g, l);
+    else if (l.type === 'filter') { /* nothing of its own: its outline is drawn with the overlay, its effect in the dots */ }
+    else drawShape(g, l);
+    g.restore();
+  }
+  // a filter shows as its outline and name tag, above everything in both views; its effect shows in the Print dots view
+  function drawFilterBox(g, l) {
+    const { w, h } = layerSize(l), k = 1 / view.s;
+    g.save(); g.translate(view.ox, view.oy); g.scale(view.s, view.s); g.translate(l.x, l.y); g.rotate(l.rot * RAD);
+    g.setLineDash([6 * k, 4 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = '#8a4dff'; g.strokeRect(-w / 2, -h / 2, w, h); g.setLineDash([]);
+    g.font = `600 ${11 * k}px system-ui`; g.textBaseline = 'top'; g.textAlign = 'left';
+    const label = '▒ ' + FILTERS[l.kind], tw = g.measureText(label).width;
+    g.fillStyle = '#8a4dff'; g.fillRect(-w / 2, -h / 2, tw + 10 * k, 17 * k);
+    g.fillStyle = '#fff'; g.fillText(label, -w / 2 + 5 * k, -h / 2 + 3 * k);
+    g.restore();
+  }
+  // 'invert below' on screen: the layer is drawn whole on its own first (a box and its letters together), then flips what is under
+  // it in one go, so letters left white in a dark box stay un-flipped (they show the original), as they do in the printed dots
+  function drawBelow(g, l) {
+    const m = g.getTransform(), px = clamp(Math.hypot(m.a, m.b), 0.02, 8);
+    const bb = aabb(l, inkGrow(l)), x0 = Math.floor(bb.x0), y0 = Math.floor(bb.y0), bw = Math.ceil(bb.x1) - x0, bh = Math.ceil(bb.y1) - y0;
+    if (bw <= 0 || bh <= 0) return;
+    const k = Math.min(px, 4096 / Math.max(bw, bh)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(bw * k)); c.height = Math.max(1, Math.ceil(bh * k));
+    const tg = c.getContext('2d'); tg.scale(k, k); tg.translate(-x0, -y0); drawLayer(tg, l, 'preview');
+    g.save(); g.filter = 'invert(1)'; g.globalCompositeOperation = 'difference'; g.drawImage(c, x0, y0, bw, bh); g.restore();
+  }
+  function drawDrawing(g, l, forPrint) {
+    if (!l.strokes.length) return;
+    if (!l.strokes.some(st => st.erase)) { g.scale(l.scale, l.scale); paintStrokes(g, l); return; }
+    const b = drawBounds(l), res = forPrint ? 1 : clamp(view.s * (devicePixelRatio || 1), 1, 4), k = l.scale * res;
+    const key = `${l.strokes.length}:${l.strokes.reduce((s, st) => s + st.pts.length, 0)}:${b.x0}:${b.y0}:${k}`;
+    let c = drawCache.get(l);
+    if (!c || c.key !== key) {
+      const cnv = document.createElement('canvas');
+      cnv.width = Math.max(1, Math.ceil((b.x1 - b.x0) * k)); cnv.height = Math.max(1, Math.ceil((b.y1 - b.y0) * k));
+      const cg = cnv.getContext('2d'); cg.scale(k, k); cg.translate(-b.x0, -b.y0); paintStrokes(cg, l);
+      c = { key, cnv }; drawCache.set(l, c);
+    }
+    g.drawImage(c.cnv, b.x0 * l.scale, b.y0 * l.scale, (b.x1 - b.x0) * l.scale, (b.y1 - b.y0) * l.scale);
+  }
+  function drawCode(g, l) {
+    const c = codeLayout(l), m = l.module, q = QUIET[l.kind];
+    g.translate(-c.w / 2, -c.h / 2);
+    if (l.bg) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.w, c.h); }
+    g.fillStyle = '#000';
+    if (!c.s) {   // not made yet, or the data can't be encoded: a placeholder
+      g.strokeStyle = '#000'; g.lineWidth = Math.max(1, m); g.setLineDash([m * 3, m * 3]); g.strokeRect(m, m, c.w - 2 * m, c.h - 2 * m); g.setLineDash([]);
+      const err = symCache.get(symKey(l));
+      if (err && err.error) { g.font = `${Math.max(10, c.h / 10)}px sans-serif`; g.textAlign = 'center'; g.fillText(err.error.slice(0, 40), c.w / 2, c.h / 2); }
+      return;
+    }
+    if (l.kind === 'qr') {
+      c.s.modules.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') g.fillRect((q + x) * m, (q + y) * m, m, m); });
+      return;
+    }
+    const bars = c.s.bars;
+    for (let x = 0; x < bars.length; x++) {
+      if (bars[x] !== '1') continue;
+      let e = x; while (bars[e + 1] === '1') e++;
+      g.fillRect((q + x) * m, m, (e - x + 1) * m, l.barH);
+      x = e;
+    }
+    if (l.caption) { g.font = `${l.capSize}px "DejaVu Sans Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(resolve(l.data), c.w / 2, l.barH + m * 1.5); }
+  }
+  // Halved copies of each image, made once: drawing a big photo small from a copy near the size needed is much faster than
+  // resampling the full image every time, and looks the same.
+  const mipCache = new WeakMap();   // asset -> [image, ½, ¼, …]
+  function imageAtSize(a, needW) {
+    let levels = mipCache.get(a);
+    if (!levels) mipCache.set(a, levels = [a.img]);
+    for (let i = 0; ; i++) {
+      const lv = levels[i], lw = lv.naturalWidth || lv.width;
+      if (lw / 2 < needW * 1.5 || lw < 128) return lv;   // the next copy down would be too small
+      if (!levels[i + 1]) {
+        const c = document.createElement('canvas'); c.width = Math.round(lw / 2); c.height = Math.round((lv.naturalHeight || lv.height) / 2);
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(lv, 0, 0, c.width, c.height);
+        levels.push(c);
+      }
+    }
+  }
+  function drawImageLayer(g, l, exact) {
+    const a = assets.get(l.asset);
+    if (!a || !a.img.naturalWidth) return;
+    const iw = a.img.naturalWidth, ih = a.img.naturalHeight, c = l.crop, { w, h } = layerSize(l);
+    g.scale(l.flipX ? -1 : 1, l.flipY ? -1 : 1);
+    if (l.mask !== 'none') {
+      g.beginPath();
+      if (l.mask === 'ellipse') g.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      else g.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * l.maskRound / 100);
+      g.clip();
+    }
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    const m = g.getTransform(), px = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));   // device pixels per dot here
+    const src = exact ? a.img : imageAtSize(a, iw * w / (iw * (1 - c.l - c.r)) * px), f = (src.naturalWidth || src.width) / iw;
+    g.drawImage(src, c.l * iw * f, c.t * ih * f, iw * (1 - c.l - c.r) * f, ih * (1 - c.t - c.b) * f, -w / 2, -h / 2, w, h);
+  }
+  function drawText(g, l) {
+    const t = textLayout(l), { w, h, pad } = t;
+    if (l.box >= 0) { g.fillStyle = grayCss(l.box); g.fillRect(-w / 2, -h / 2, w, h); }
+    g.font = fontCss(l); g.lineJoin = 'round'; g.miterLimit = 2;
+    const paint = (s, x, y) => {
+      if (l.stroke > 0) { g.strokeStyle = grayCss(l.strokeFill); g.lineWidth = l.stroke * 2; g.strokeText(s, x, y); }
+      g.fillStyle = grayCss(l.fill); g.fillText(s, x, y);
+    };
+    if (l.spin || l.jitter) {   // letter by letter, each turned about its own centre
+      setSpacing(g, 0); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      letterPlaces(l).forEach((p, i) => { g.save(); g.translate(p.x, p.y); g.rotate(p.rot + letterTurn(l, i)); paint(p.ch, 0, (t.asc - t.desc) / 2); g.restore(); });
+    } else if (t.glyphs) {
+      setSpacing(g, 0); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      for (const gl of t.glyphs) { g.save(); g.translate(gl.x, gl.y); g.rotate(gl.rot); paint(gl.ch, 0, 0); g.restore(); }
+    } else if (l.dir === 'h') {
+      setSpacing(g, t.track); g.textBaseline = 'alphabetic';
+      const left = -w / 2 + pad;
+      g.textAlign = 'left';
+      t.lines.forEach((s, i) => {
+        const x = l.align === 'left' ? left : l.align === 'right' ? left + t.cw - t.widths[i] : left + (t.cw - t.widths[i]) / 2;
+        paint(s, x, -h / 2 + pad + t.asc + i * t.lineH);
+      });
+    } else {
+      setSpacing(g, 0); g.textAlign = 'center'; g.textBaseline = 'middle';
+      t.cols.forEach((col, i) => {
+        const cx = l.cols === 'ltr' ? -w / 2 + pad + l.size / 2 + i * t.colStep : w / 2 - pad - l.size / 2 - i * t.colStep;
+        const len = col.length * t.step - t.track;
+        const off = l.align === 'left' ? 0 : l.align === 'right' ? t.ch - len : (t.ch - len) / 2;
+        col.forEach((ch, j) => paint(ch, cx, -h / 2 + pad + off + j * t.step + l.size / 2));
+      });
+    }
+  }
+  function drawShape(g, l) {
+    const { w, h } = layerSize(l);
+    if (l.kind === 'line') { g.fillStyle = grayCss(l.fill); g.fillRect(-w / 2, -h / 2, w, h); return; }
+    const sw = Math.min(l.stroke, w / 2, h / 2), iw = w - sw, ih = h - sw;   // the outline stays inside the shape's box
+    g.beginPath();
+    if (l.kind === 'ellipse') g.ellipse(0, 0, Math.max(0.5, iw / 2), Math.max(0.5, ih / 2), 0, 0, Math.PI * 2);
+    else g.roundRect(-iw / 2, -ih / 2, iw, ih, clamp(l.radius, 0, Math.min(iw, ih) / 2));
+    if (l.fill >= 0) { g.fillStyle = grayCss(l.fill); g.fill(); }
+    if (sw > 0) { g.lineWidth = sw; g.strokeStyle = grayCss(l.strokeFill); g.stroke(); }
+  }
+
+  // ---------- printing: each layer is toned and dithered on its own, then laid onto the dots below ----------
+  const usesGray = l => {
+    const mid = v => v > 0 && v < 255;
+    if (l.type === 'text') return mid(l.fill) || (l.stroke > 0 && mid(l.strokeFill)) || mid(l.box);
+    if (l.type === 'shape') return mid(l.fill) || (l.stroke > 0 && mid(l.strokeFill));
+    if (l.type === 'draw') return l.strokes.some(st => !st.erase && mid(st.c));
+    return false;
+  };
+  // 'sharp' layers with grey or see-through parts print those parts as an even pattern
+  const printMode = l => l.print === 'sharp' && (l.opacity < 1 || usesGray(l)) ? 'pattern' : l.print;
+
+  function toneLut(t, hist, count) {
+    const f = t.contrast / 100, b = t.bright, manual = 1 - 0.5 * t.lighten / 100;
+    if (!count || (!t.autoLevels && !t.autoTone))
+      return Float32Array.from({ length: 256 }, (_, v) => 255 * Math.pow(clamp((v - 128) * f + 128 + b, 0, 255) / 255, manual));
+    const base = Float32Array.from({ length: 256 }, (_, v) => v);
+    if (t.autoLevels) {
+      const pct = q => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= q * count) return v; } return 255; };
+      const lo = pct(0.01), hi = pct(0.99), span = Math.max(1, hi - lo);
+      const stretch = v => clamp((v - lo) / span * 255, 0, 255);
+      const med = clamp(stretch(pct(0.5)), 20, 235);
+      const gamma = clamp(Math.log(128 / 255) / Math.log(med / 255), 0.45, 2.2);
+      for (let v = 0; v < 256; v++) base[v] = 255 * Math.pow(stretch(v) / 255, gamma);
+    }
+    const curve = (v, gm) => clamp(f * (255 * Math.pow(base[v] / 255, gm) - 128) + 128 + b, 0, 255);
+    let mid = manual;
+    if (t.autoTone) {   // the midtone gamma that brings the photo to the target share of black dots
+      const want = 255 * (1 - num(t.ink, 15, 70, 34) / 100);
+      const meanFor = gm => { let s = 0; for (let v = 0; v < 256; v++) s += hist[v] * curve(v, gm); return s / count; };
+      let lo = 0.35, hi = 1.25;
+      for (let q = 0; q < 24; q++) { const m = (lo + hi) / 2; if (meanFor(m) > want) lo = m; else hi = m; }
+      mid = (lo + hi) / 2;
+    }
+    return Float32Array.from({ length: 256 }, (_, v) => curve(v, mid));
+  }
+
+  // Speed: each layer's drawing at print size (grey and coverage, after invert and tone) is kept until the layer changes, and
+  // the dots after each layer are kept too, so a change redoes only that layer and the ones above it.
+  const rawCache = new Map();    // layer id -> { key, x0, y0, bw, bh, lg, al }
+  let stack = { base: '', keys: [], snaps: [] }, bgCache = { base: '', bits: null };
+  // everything that changes how a layer prints (position included)
+  const layerKey = l => JSON.stringify(l) + (l.type === 'text' ? '|' + resolve(l.text) + '|' + fontsVersion : l.type === 'code' ? '|' + symKey(l) + '|' + (symbolOf(l) ? 1 : 0) : '');
+  function bgBits() {
+    const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}`;
+    if (bgCache.base === base) return bgCache.bits;
+    const bits = new Uint8Array(W * H);
+    if (doc.bg === 0) bits.fill(1);
+    else if (doc.bg < 255) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) bits[y * W + x] = doc.bg > (BAYER8[y & 7][x & 7] + 0.5) / 64 * 255 ? 0 : 1;   // grey: an even pattern
+    return (bgCache = { base, bits }).bits;
+  }
+  let scratch = null;
+  function scratchCtx(w, h) {
+    if (!scratch || scratch.width < w || scratch.height < h) { scratch = document.createElement('canvas'); scratch.width = Math.max(w, scratch ? scratch.width : 0); scratch.height = Math.max(h, scratch ? scratch.height : 0); }
+    const g = scratch.getContext('2d', { willReadFrequently: true });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+    return g;
+  }
+  // the layer drawn at print size inside its box (clipped to the page unless `whole`): grey 0..255 after invert and tone, coverage 0..1
+  function rawRender(l, whole) {   // whole: for the live preview (the full layer, drawn from quick image copies)
+    const bb = aabb(l, inkGrow(l)), W = doc.w, H = doc.h;
+    let x0 = Math.floor(bb.x0), y0 = Math.floor(bb.y0), x1 = Math.ceil(bb.x1), y1 = Math.ceil(bb.y1);
+    if (!whole) { x0 = clamp(x0, 0, W); y0 = clamp(y0, 0, H); x1 = clamp(x1, 0, W); y1 = clamp(y1, 0, H); }
+    const bw = x1 - x0, bh = y1 - y0;
+    if (bw <= 0 || bh <= 0 || bw * bh > 40e6) return { x0, y0, bw: 0, bh: 0 };
+    const g = scratchCtx(bw, bh);
+    g.translate(-x0, -y0); drawLayer(g, l, whole ? 'preview' : true);
+    const d = g.getImageData(0, 0, bw, bh).data, n = bw * bh;
+    const lg = new Float32Array(n), al = new Float32Array(n);
+    for (let i = 0; i < n; i++) { al[i] = d[i * 4 + 3] / 255; lg[i] = al[i] ? 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2] : 255; }
+    if (l.invert === 'self' || l.invert === 'below') for (let i = 0; i < n; i++) if (al[i]) lg[i] = 255 - lg[i];
+    if (printMode(l) === 'photo') {
+      const hist = new Uint32Array(256); let count = 0;
+      for (let i = 0; i < n; i++) if (al[i] > 0.8) { hist[Math.round(lg[i])]++; count++; }
+      const lut = toneLut(l.tone, hist, count);
+      for (let i = 0; i < n; i++) if (al[i]) lg[i] = lut[Math.round(lg[i])];
+    }
+    return { x0, y0, bw, bh, lg, al };
+  }
+  // the layer's dots: see-through parts are mixed with `under` (the dots below, or a plain colour) first. An 'invert below'
+  // layer is always made into dots on its own (on black, since its ink is now white after the negative).
+  function layerDots(l, r, under, W) {
+    const { x0, y0, bw, bh, lg, al } = r, n = bw * bh, mode = printMode(l), mix = new Float32Array(n);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const i = y * bw + x, u = l.invert === 'below' ? 0 : typeof under === 'number' ? under : under[(y0 + y) * W + x0 + x] ? 0 : 255;
+      mix[i] = al[i] * lg[i] + (1 - al[i]) * u;
+    }
+    if (mode === 'photo') return ditherGray(mix, bw, bh, l.tone.dither);
+    const out = new Uint8Array(n);
+    if (mode === 'pattern') { for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) out[y * bw + x] = mix[y * bw + x] > (BAYER8[(y0 + y) & 7][(x0 + x) & 7] + 0.5) / 64 * 255 ? 0 : 1; }
+    else { const th = l.type === 'image' ? l.tone.threshold : 128; for (let i = 0; i < n; i++) out[i] = mix[i] < th ? 1 : 0; }
+    return out;
+  }
+  // lay a layer's dots onto the sheet; an 'invert below' layer flips the dots under its ink instead
+  function stamp(bits, W, H, l, r, out, dx = 0, dy = 0) {
+    const { x0, y0, bw, bh, al } = r, xor = l.invert === 'below';
+    for (let y = 0; y < bh; y++) {
+      const yy = y0 + dy + y; if (yy < 0 || yy >= H) continue;
+      for (let x = 0; x < bw; x++) {
+        const xx = x0 + dx + x, i = y * bw + x;
+        if (xx < 0 || xx >= W || al[i] <= 0.02) continue;
+        if (xor) { if (!out[i]) bits[yy * W + xx] ^= 1; } else bits[yy * W + xx] = out[i];
+      }
+    }
+  }
+  function buildPrint() {
+    const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}`, vis = doc.layers.filter(l => l.visible);
+    if (stack.base !== base) stack = { base, keys: [], snaps: [] };
+    const keys = vis.map(l => l.id + layerKey(l));
+    let i = 0;
+    while (i < keys.length && i < stack.keys.length && keys[i] === stack.keys[i] && stack.snaps[i]) i++;
+    const keep = W * H * vis.length <= 60e6;   // keep the dots after each layer unless that would take too much memory
+    const bits = i > 0 ? stack.snaps[i - 1].slice() : bgBits().slice(), snaps = stack.snaps.slice(0, i);
+    for (let j = i; j < vis.length; j++) {
+      const l = vis[j];
+      if (l.type === 'filter') applyFilter(bits, W, H, l);
+      else {
+        let r = rawCache.get(l.id);
+        if (!r || r.key !== keys[j]) { r = rawRender(l, false); r.key = keys[j]; rawCache.set(l.id, r); }
+        if (r.bw) stamp(bits, W, H, l, r, layerDots(l, r, bits, W));
+      }
+      if (keep) snaps.push(bits.slice());
+    }
+    stack = { base, keys: keep ? keys : [], snaps };
+    for (const id of rawCache.keys()) if (!byId(id)) rawCache.delete(id);
+    return { w: W, h: H, bits };
+  }
+
+  // ---------- crunch filters: they work on the finished dots below them ----------
+  function applyFilter(bits, W, H, l) {
+    const bb = aabb(l), x0 = clamp(Math.floor(bb.x0), 0, W), y0 = clamp(Math.floor(bb.y0), 0, H), x1 = clamp(Math.ceil(bb.x1), 0, W), y1 = clamp(Math.ceil(bb.y1), 0, H);
+    const bw = x1 - x0, bh = y1 - y0;
+    if (bw <= 0 || bh <= 0) return;
+    const src = new Uint8Array(bw * bh), inside = new Uint8Array(bw * bh);
+    const turned = ((l.rot % 360) + 360) % 360 !== 0, hw = l.w / 2, hh = l.h / 2;
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      src[y * bw + x] = bits[(y0 + y) * W + x0 + x];
+      if (!turned) inside[y * bw + x] = 1;
+      else { const q = toLocal(l, { x: x0 + x + 0.5, y: y0 + y + 0.5 }); inside[y * bw + x] = Math.abs(q.x) <= hw && Math.abs(q.y) <= hh ? 1 : 0; }
+    }
+    const out = src.slice(), n = Math.max(1, Math.round(l.size)), amt = clamp(l.amount, 0, 100) / 100;
+    let r = 0; const rnd = () => hashRand(l.seed, r++);
+    if (l.kind === 'pixelate') {   // each block becomes one big dot: mostly black, or patterned by how black it was
+      const b = Math.max(2, n);
+      for (let by = 0; by < bh; by += b) for (let bx = 0; bx < bw; bx += b) {
+        let black = 0, total = 0;
+        for (let y = by; y < Math.min(by + b, bh); y++) for (let x = bx; x < Math.min(bx + b, bw); x++) if (inside[y * bw + x]) { total++; black += src[y * bw + x]; }
+        if (!total) continue;
+        const v = black / total, ink = l.style === 'dither' ? (v > (BAYER8[(by / b) & 7][(bx / b) & 7] + 0.5) / 64 ? 1 : 0) : (v >= 0.5 ? 1 : 0);
+        for (let y = by; y < Math.min(by + b, bh); y++) for (let x = bx; x < Math.min(bx + b, bw); x++) out[y * bw + x] = ink;
+      }
+    } else if (l.kind === 'noise') {   // grains of `size` flipped at random
+      const p = amt * 0.5;
+      for (let gy = 0; gy < bh; gy += n) for (let gx = 0; gx < bw; gx += n) {
+        if (rnd() >= p) continue;
+        for (let y = gy; y < Math.min(gy + n, bh); y++) for (let x = gx; x < Math.min(gx + n, bw); x++) out[y * bw + x] ^= 1;
+      }
+    } else if (l.kind === 'glitch') {   // bands of rows slid sideways, wrapping round inside the box
+      const maxShift = Math.round(bw * 0.3 * amt);
+      for (let y = 0; y < bh;) {
+        const band = Math.max(1, Math.round(n * (0.4 + rnd() * 1.6))), shift = rnd() < 0.55 ? Math.round((rnd() * 2 - 1) * maxShift) : 0;
+        if (shift) for (let yy = y; yy < Math.min(y + band, bh); yy++) for (let x = 0; x < bw; x++) out[yy * bw + x] = src[yy * bw + (((x - shift) % bw) + bw) % bw];
+        y += band;
+      }
+    } else if (l.kind === 'thicken' || l.kind === 'thin') {   // spread or shrink the black by `size`, a box filter each way
+      const rad = Math.max(1, Math.min(16, n)), want = l.kind === 'thicken' ? 1 : 0, tmp = new Uint8Array(bw * bh);
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        let v = 1 - want;
+        for (let k = Math.max(0, x - rad); k <= Math.min(bw - 1, x + rad); k++) if (src[y * bw + k] === want) { v = want; break; }
+        tmp[y * bw + x] = v;
+      }
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        let v = 1 - want;
+        for (let k = Math.max(0, y - rad); k <= Math.min(bh - 1, y + rad); k++) if (tmp[k * bw + x] === want) { v = want; break; }
+        out[y * bw + x] = v;
+      }
+    } else if (l.kind === 'scanlines') {   // a line every `size` dots, `amount` of the spacing thick
+      const step = Math.max(2, n), thick = Math.max(1, Math.round(step * amt)), ink = l.style === 'black' ? 1 : 0;
+      for (let y = 0; y < bh; y++) if (((y0 + y) % step) < thick) for (let x = 0; x < bw; x++) out[y * bw + x] = ink;
+    }
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (inside[y * bw + x]) bits[(y0 + y) * W + x0 + x] = out[y * bw + x];
+  }
+
+  // ---------- live dots while dragging ----------
+  // Each layer's own dots (made over white, and over the whole layer, not just the page) are kept with where the layer was;
+  // while dragging, they are just shifted and stacked again. A layer whose look changes (scaled, turned, drawn on) gets
+  // fresh dots a few times a second. The exact dots are rebuilt when the drag ends.
+  const ownCache = new Map();    // layer id -> { look, lx, ly, r, out, t }
+  const lookKey = l => { const { x, y, name, locked, ...rest } = l; return JSON.stringify(rest) + (l.type === 'text' ? '|' + resolve(l.text) + '|' + fontsVersion : l.type === 'code' ? '|' + symKey(l) : ''); };
+  function ownDots(l) {
+    const look = lookKey(l), c = ownCache.get(l.id), now = performance.now();
+    if (c && (c.look === look || now - c.t < 100)) return c;
+    const r = rawRender(l, true), e = { look, lx: l.x, ly: l.y, r, out: r.bw ? layerDots(l, r, 255, 0) : null, t: performance.now() };
+    ownCache.set(l.id, e);
+    return e;
+  }
+  let liveCanvas = null;
+  function liveDots() {
+    const W = doc.w, H = doc.h, bits = bgBits().slice();
+    for (const l of doc.layers) {
+      if (!l.visible) continue;
+      if (l.type === 'filter') { applyFilter(bits, W, H, l); continue; }
+      const e = ownDots(l);
+      if (e.out) stamp(bits, W, H, l, e.r, e.out, Math.round(l.x - e.lx), Math.round(l.y - e.ly));
+    }
+    for (const id of ownCache.keys()) if (!byId(id)) ownCache.delete(id);
+    return (liveCanvas = bitsToCanvas({ w: W, h: H, bits }, liveCanvas || undefined));
+  }
+  function bitsToCanvas(p, c = document.createElement('canvas')) {
+    c.width = p.w; c.height = p.h;
+    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h), u = new Uint32Array(im.data.buffer);
+    for (let i = 0; i < p.bits.length; i++) u[i] = p.bits[i] ? 0xff000000 : 0xffffffff;
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  // a sideways poster is turned a quarter onto the paper: 'cw' puts its top at the right of the strip or label, 'ccw' at the left
+  function rotateBits(p, dir) {
+    const { w, h, bits } = p, out = new Uint8Array(w * h);
+    if (dir === 'cw') { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[x * h + (h - 1 - y)] = bits[y * w + x]; }
+    else for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[(w - 1 - x) * h + y] = bits[y * w + x];
+    return { w: h, h: w, bits: out };
+  }
+  function packBits(p) {
+    const bpr = p.w / 8, bytes = new Uint8Array(bpr * p.h);
+    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (p.bits[y * p.w + x]) bytes[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  // dots preview, rebuilt a moment after things stop changing
+  let dots = null, dotsStale = true, dotsTimer = 0, inkPct = null;
+  function scheduleDots() {
+    dotsStale = true; clearTimeout(dotsTimer);
+    dotsTimer = setTimeout(() => {
+      if (drag || !fontsReady()) return scheduleDots();
+      const p = zebraFill(buildPrint());
+      let black = 0; for (let i = 0; i < p.bits.length; i++) black += p.bits[i];
+      inkPct = black / p.bits.length * 100;
+      dots = bitsToCanvas(p, dots || undefined); dotsStale = false;
+      if (view.mode === 'dots') (window.requestIdleCallback || setTimeout)(() => { if (!drag) for (const l of doc.layers) if (l.visible && l.type !== 'filter') ownDots(l); });
+      updateInfo(); if (view.mode === 'dots') requestRender();
+    }, view.mode === 'dots' ? 120 : 600);
+  }
+
+  // ---------- view ----------
+  const cv = $('stage'), ctx = cv.getContext('2d');
+  const view = { s: 1, ox: 0, oy: 0, fitted: true, mode: 'design', cw: 0, ch: 0 };
+  function resizeStage() {
+    const r = $('stageWrap').getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    view.cw = r.width; view.ch = r.height;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    if (view.fitted) fit(); else requestRender();
+  }
+  function fit() {
+    const m = 40;
+    view.s = Math.max(0.02, Math.min((view.cw - 2 * m) / doc.w, (view.ch - 2 * m) / doc.h));
+    view.ox = (view.cw - doc.w * view.s) / 2; view.oy = (view.ch - doc.h * view.s) / 2; view.fitted = true;
+    zoomChanged();
+  }
+  function zoomTo(s, sx = view.cw / 2, sy = view.ch / 2) {
+    s = clamp(s, 0.02, 64);
+    const px = (sx - view.ox) / view.s, py = (sy - view.oy) / view.s;
+    view.s = s; view.ox = sx - px * s; view.oy = sy - py * s; view.fitted = false;
+    zoomChanged();
+  }
+  function zoomChanged() { if (document.activeElement !== $('zoomPct')) $('zoomPct').value = Math.round(view.s * 100); requestRender(); }
+  const toDoc = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - view.ox) / view.s, y: (e.clientY - r.top - view.oy) / view.s, sx: e.clientX - r.left, sy: e.clientY - r.top }; };
+
+  // ---------- theme: auto (follows the computer), light or dark ----------
+  const theme = {};
+  const THEMES = { auto: '◐ Auto', light: '☀ Light', dark: '☾ Dark' };
+  function applyTheme() {
+    const t = store.get('poster-pro-theme', 'auto');
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    $('btnTheme').textContent = THEMES[t];
+    const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+    Object.assign(theme, { stage: v('--stage'), ruler: v('--ruler'), rulerTick: v('--ruler-tick'), rulerText: v('--ruler-text'), line: v('--line') });
+    requestRender();
+  }
+  $('btnTheme').onclick = () => { const order = Object.keys(THEMES), t = store.get('poster-pro-theme', 'auto'); store.set('poster-pro-theme', order[(order.indexOf(t) + 1) % 3]); applyTheme(); };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  let rafId = 0;
+  const requestRender = () => { if (!rafId) rafId = requestAnimationFrame(render); };
+  function render() {
+    rafId = 0;
+    const dpr = devicePixelRatio || 1, s = view.s;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = theme.stage; ctx.fillRect(0, 0, view.cw, view.ch);
+    ctx.save();
+    ctx.translate(view.ox, view.oy); ctx.scale(s, s);
+    // paper
+    ctx.shadowColor = '#0003'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = grayCss(doc.bg); ctx.fillRect(0, 0, doc.w, doc.h);
+    ctx.shadowColor = 'transparent';
+    // while dragging, the dots are restacked from each layer's kept dots every frame (too big a page: show it in grey instead)
+    const live = view.mode === 'dots' && drag && drag.kind !== 'pan' && drag.kind !== 'marquee' && (drag.moved || drag.kind === 'draw');
+    const showDots = view.mode === 'dots' && (live ? doc.w * doc.h <= 8e6 : !!dots);
+    const dotsImg = live && showDots ? liveDots() : dots;
+    // whatever hangs off the page, faintly, unless hidden
+    if (showOffPage) {   // on a pale veil, so black and white parts both show against a light or dark background
+      ctx.save();
+      ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.fillRect(-view.ox / s, -view.oy / s, view.cw / s, view.ch / s);
+      ctx.globalAlpha = 0.4;
+      for (const l of doc.layers) if (l.visible) drawLayer(ctx, l);
+      ctx.restore();
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.clip();
+    ctx.fillStyle = grayCss(doc.bg); ctx.fillRect(0, 0, doc.w, doc.h);
+    if (showDots) { ctx.imageSmoothingEnabled = s < 1; ctx.drawImage(dotsImg, 0, 0); }
+    else if (live) { ctx.filter = 'grayscale(1)'; for (const l of doc.layers) if (l.visible) drawLayer(ctx, l); ctx.filter = 'none'; }
+    else for (const l of doc.layers) if (l.visible) drawLayer(ctx, l);
+    ctx.restore();
+    ctx.restore();
+    drawOverlay();
+  }
+  const HANDLE = 5;
+  function drawOverlay() {
+    const s = view.s, sc = p => ({ x: view.ox + p.x * s, y: view.oy + p.y * s });
+    ctx.save();
+    ctx.strokeStyle = '#0002'; ctx.lineWidth = 1; ctx.strokeRect(view.ox - 0.5, view.oy - 0.5, doc.w * s + 1, doc.h * s + 1);
+    for (const f of doc.layers) if (f.visible && f.type === 'filter') drawFilterBox(ctx, f);
+    const outline = (l, style, width = 1) => { const cs = corners(l).map(sc); ctx.strokeStyle = style; ctx.lineWidth = width; ctx.beginPath(); cs.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke(); };
+    if (hover && !selSet.has(hover)) { const hl = byId(hover); if (hl) for (const m of groupOf(hl)) outline(m, '#2f6fed88'); }
+    const l = L() || multiBox();
+    if (l && l.type === 'multi') { ctx.setLineDash([3, 3]); for (const m of selected()) if (m.visible) outline(m, '#2f6fedaa'); ctx.setLineDash([]); }
+    if (drag && drag.kind === 'marquee') {
+      const a = sc(drag.a), b = sc(drag.b);
+      ctx.fillStyle = '#2f6fed1a'; ctx.strokeStyle = '#2f6fed'; ctx.lineWidth = 1;
+      ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    if (l && l.visible) {
+      const cs = corners(l).map(sc);
+      ctx.strokeStyle = l.locked ? '#999' : '#2f6fed'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); cs.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
+      if (!l.locked) for (const h of handles(l)) {
+        const p = sc(h.p);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2f6fed';
+        ctx.beginPath();
+        if (h.kind === 'rot') { const top = sc(toWorld(l, { x: 0, y: -layerSize(l).h / 2 })); ctx.moveTo(top.x, top.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.beginPath(); ctx.arc(p.x, p.y, HANDLE + 1, 0, Math.PI * 2); }
+        else ctx.rect(p.x - HANDLE, p.y - HANDLE, HANDLE * 2, HANDLE * 2);
+        ctx.fill(); ctx.stroke();
+      }
+    }
+    if (guides.length) {
+      ctx.strokeStyle = '#e0368c'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      for (const gd of guides) {
+        ctx.beginPath();
+        if (gd.x !== undefined) { const x = view.ox + gd.x * s; ctx.moveTo(x, 0); ctx.lineTo(x, view.ch); }
+        else { const y = view.oy + gd.y * s; ctx.moveTo(0, y); ctx.lineTo(view.cw, y); }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    // seams between the pieces of a tiled poster, with each piece's name
+    if (doc.tiles.cols > 1 || doc.tiles.rows > 1) {
+      ctx.strokeStyle = '#2f6fedaa'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); ctx.beginPath();
+      for (let c = 1; c < doc.tiles.cols; c++) { const x = view.ox + c * doc.tw * s; ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + doc.h * s); }
+      for (let r = 1; r < doc.tiles.rows; r++) { const y = view.oy + r * doc.th * s; ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + doc.w * s, y); }
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = '11px system-ui'; ctx.fillStyle = '#2f6fed'; ctx.textBaseline = 'top';
+      for (let r = 0; r < doc.tiles.rows; r++) for (let c = 0; c < doc.tiles.cols; c++) ctx.fillText(tileName(r, c), view.ox + c * doc.tw * s + 4, view.oy + r * doc.th * s + 4);
+    }
+    // brush outline while drawing
+    if (drawMode && pointerAt) {
+      const r = brushWidth() / 2 * s;
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(pointerAt.sx, pointerAt.sy, Math.max(1, r), 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = brush.erase ? '#d33' : '#000'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    if (doc.grid.show) drawGrid();
+    if ($('rulersOn').checked) drawRulers();
+    ctx.restore();
+  }
+  // the layout grid in dots: margins all round, then columns and rows with gutters between -> { xs: [[x0, x1]…], ys: [[y0, y1]…] }
+  function gridCells() {
+    const g = doc.grid, m = g.margin * 8, gt = g.gutter * 8;
+    const span = (len, n) => { const cell = Math.max(0, (len - 2 * m - gt * (n - 1)) / n); return Array.from({ length: n }, (_, i) => [m + i * (cell + gt), m + i * (cell + gt) + cell]); };
+    return { xs: span(doc.w, g.cols), ys: span(doc.h, g.rows), m };
+  }
+  // drawn above everything (layers, dots and selection) as a guide; it never prints
+  function drawGrid() {
+    const s = view.s, X = x => view.ox + x * s, Y = y => view.oy + y * s, { xs, ys, m } = gridCells();
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 170, 180, 0.09)';   // each cell, so the gutters between show clear
+    for (const [x0, x1] of xs) for (const [y0, y1] of ys) ctx.fillRect(X(x0), Y(y0), (x1 - x0) * s, (y1 - y0) * s);
+    ctx.strokeStyle = 'rgba(0, 150, 160, 0.75)'; ctx.lineWidth = 1; ctx.beginPath();
+    const vline = x => { const px = Math.round(X(x)) + 0.5; ctx.moveTo(px, Y(m)); ctx.lineTo(px, Y(doc.h - m)); };
+    const hline = y => { const py = Math.round(Y(y)) + 0.5; ctx.moveTo(X(m), py); ctx.lineTo(X(doc.w - m), py); };
+    for (const [a, b] of xs) { vline(a); vline(b); }
+    for (const [a, b] of ys) { hline(a); hline(b); }
+    ctx.stroke();
+    if (m > 0) {   // the margin, dashed
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(224, 54, 140, 0.8)';
+      ctx.strokeRect(Math.round(X(m)) + 0.5, Math.round(Y(m)) + 0.5, Math.round((doc.w - 2 * m) * s), Math.round((doc.h - 2 * m) * s));
+    }
+    ctx.restore();
+  }
+  // mm rulers along the top and left edge of the canvas (8 dots = 1 mm)
+  function drawRulers() {
+    const B = 18, pxPerMm = 8 * view.s;
+    const major = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(m => m * pxPerMm >= 48) || 1000, minor = major / (major % 5 === 0 ? 5 : 2);
+    ctx.fillStyle = theme.ruler; ctx.globalAlpha = 0.93; ctx.fillRect(0, 0, view.cw, B); ctx.fillRect(0, 0, B, view.ch); ctx.globalAlpha = 1;
+    ctx.strokeStyle = theme.rulerTick; ctx.fillStyle = theme.rulerText; ctx.lineWidth = 1; ctx.font = '9.5px system-ui'; ctx.textBaseline = 'top';
+    ctx.beginPath();
+    for (let mm = Math.floor(-view.ox / pxPerMm / minor) * minor; mm * pxPerMm + view.ox < view.cw; mm += minor) {
+      const x = Math.round(view.ox + mm * pxPerMm) + 0.5, big = Math.abs(mm / major - Math.round(mm / major)) < 1e-6;
+      if (x < B) continue;
+      ctx.moveTo(x, B); ctx.lineTo(x, big ? 4 : B - 5);
+      if (big) ctx.fillText(Math.round(mm), x + 2, 2);
+    }
+    for (let mm = Math.floor(-view.oy / pxPerMm / minor) * minor; mm * pxPerMm + view.oy < view.ch; mm += minor) {
+      const y = Math.round(view.oy + mm * pxPerMm) + 0.5, big = Math.abs(mm / major - Math.round(mm / major)) < 1e-6;
+      if (y < B) continue;
+      ctx.moveTo(B, y); ctx.lineTo(big ? 4 : B - 5, y);
+      if (big) ctx.fillText(Math.round(mm), 1, y + 2);
+    }
+    ctx.stroke();
+    if (pointerAt) {   // where the pointer is
+      ctx.strokeStyle = '#e0368c'; ctx.beginPath();
+      ctx.moveTo(pointerAt.sx + 0.5, 0); ctx.lineTo(pointerAt.sx + 0.5, B); ctx.moveTo(0, pointerAt.sy + 0.5); ctx.lineTo(B, pointerAt.sy + 0.5); ctx.stroke();
+    }
+    ctx.fillStyle = theme.ruler; ctx.fillRect(0, 0, B, B);
+    ctx.strokeStyle = theme.line; ctx.beginPath(); ctx.moveTo(0, B + 0.5); ctx.lineTo(view.cw, B + 0.5); ctx.moveTo(B + 0.5, 0); ctx.lineTo(B + 0.5, view.ch); ctx.stroke();
+  }
+  // handles in doc coordinates; the rotate handle sits a fixed screen distance above the box
+  function handles(l) {
+    const { w, h } = layerSize(l), out = [], k = 1 / view.s;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push({ kind: 'corner', a, b, p: toWorld(l, { x: a * w / 2, y: b * h / 2 }) });
+    if (l.type === 'shape' || l.type === 'image' || l.type === 'filter' || (l.type === 'text' && l.dir === 'h')) {
+      out.push({ kind: 'side', a: 1, b: 0, p: toWorld(l, { x: w / 2, y: 0 }) }, { kind: 'side', a: -1, b: 0, p: toWorld(l, { x: -w / 2, y: 0 }) });
+      if ((l.type === 'shape' && l.kind !== 'line') || l.type === 'image' || l.type === 'filter') out.push({ kind: 'side', a: 0, b: 1, p: toWorld(l, { x: 0, y: h / 2 }) }, { kind: 'side', a: 0, b: -1, p: toWorld(l, { x: 0, y: -h / 2 }) });
+    }
+    out.push({ kind: 'rot', p: toWorld(l, { x: 0, y: -h / 2 - 26 * k }) });
+    return out;
+  }
+
+  // ---------- hit testing & dragging ----------
+  function hitLayer(p) {
+    for (let i = doc.layers.length - 1; i >= 0; i--) {
+      const l = doc.layers[i];
+      if (!l.visible || l.locked) continue;
+      const q = toLocal(l, p), { w, h } = layerSize(l), slop = 4 / view.s;
+      if (!(Math.abs(q.x) <= w / 2 + slop && Math.abs(q.y) <= h / 2 + slop)) continue;
+      // a filter is picked up by its edge or name tag, so clicks inside reach the layers under it
+      if (l.type === 'filter' && Math.abs(q.x) < w / 2 - 8 / view.s && Math.abs(q.y) < h / 2 - 8 / view.s && !(q.x < -w / 2 + 120 / view.s && q.y < -h / 2 + 18 / view.s)) continue;
+      return l;
+    }
+    return null;
+  }
+  function hitHandle(l, e) {
+    if (!l || l.locked || !l.visible) return null;
+    for (const h of handles(l)) {
+      const sx = view.ox + h.p.x * view.s, sy = view.oy + h.p.y * view.s;
+      if (Math.abs(e.sx - sx) <= HANDLE + 3 && Math.abs(e.sy - sy) <= HANDLE + 3) return h;
+    }
+    return null;
+  }
+
+  let drag = null, hover = null, guides = [], spaceDown = false, pointerAt = null;
+
+  // ---------- drawing mode ----------
+  let drawMode = false;
+  const brush = { w: 6, c: 0, erase: false, pressure: true, ...store.get('poster-pro-brush', {}) };
+  const brushWidth = () => brush.erase ? brush.w * 3 : brush.w;   // the eraser is wider than the pen
+  function setDrawMode(on) {
+    drawMode = on; $('addDraw').classList.toggle('on', on);
+    cv.style.cursor = on ? 'none' : 'default';
+    if (on) { const l = L(); if (l && l.type !== 'draw') select(null); else renderProps(); setStatus('Drawing: drag on the page. Esc or ✎ Draw to stop.'); }
+    else { renderProps(); setStatus('Ready.'); }
+    requestRender();
+  }
+  const saveBrush = () => store.set('poster-pro-brush', brush);
+  function startStroke(p, e) {
+    let l = L();
+    if (!l || l.type !== 'draw' || l.locked || !l.visible) {   // a new drawing layer, unless one is selected to add to
+      checkpoint(); l = newDraw(); l.x = p.x; l.y = p.y; doc.layers.push(l); sel = l.id; selSet = new Set([l.id]); renderLayers();
+    } else checkpoint();
+    const q = toLocal(l, p), pr = e.pointerType === 'pen' && brush.pressure;
+    const st = { w: brushWidth() / l.scale, c: brush.c, erase: brush.erase, pr, pts: [[q.x / l.scale, q.y / l.scale, pr ? e.pressure || 0.5 : 1]] };
+    l.strokes.push(st);
+    drag = { kind: 'draw', id: l.id, st, moved: true };
+    changed(false);
+  }
+  function extendStroke(e) {
+    const l = byId(drag.id), st = drag.st;
+    for (const ev of e.getCoalescedEvents ? e.getCoalescedEvents() : [e]) {
+      const q = toLocal(l, toDoc(ev)), x = q.x / l.scale, y = q.y / l.scale, last = st.pts[st.pts.length - 1];
+      if (Math.hypot(x - last[0], y - last[1]) * l.scale * view.s < 1.5) continue;   // closer than a screen pixel or so
+      st.pts.push([+x.toFixed(2), +y.toFixed(2), st.pr ? ev.pressure || 0.5 : 1]);
+    }
+    requestRender();
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    const p = toDoc(e);
+    cv.setPointerCapture(e.pointerId);
+    if (e.button === 1 || spaceDown || e.button === 2) { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy }; cv.classList.add('panning'); e.preventDefault(); return; }
+    if (drawMode && e.button === 0) { startStroke(p, e); return; }
+    const cur = L() || multiBox(), h = hitHandle(cur, p);
+    if (h) { drag = startTransform(cur, h, p); return; }
+    const hit = hitLayer(p), adding = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (hit && adding) {   // Shift/Ctrl-click adds or removes a layer (its whole group) from the selection
+      const ids = groupOf(hit).map(l => l.id), on = selSet.has(hit.id);
+      selectIds(on ? [...selSet].filter(id => !ids.includes(id)) : [...selSet, ...ids], on ? null : hit.id);
+      return;
+    }
+    if (hit) {   // clicking a grouped layer picks up its whole group
+      if (!selSet.has(hit.id)) selectIds(groupOf(hit).map(l => l.id), hit.id);
+      const ms = selected().filter(m => !m.locked);
+      drag = { kind: 'move', ids: ms.map(m => m.id), starts: ms.map(m => ({ x: m.x, y: m.y })), start: p, moved: false, box: unionBox(ms) };
+      return;
+    }
+    if (e.shiftKey) { drag = { kind: 'marquee', a: p, b: p, keep: [...selSet] }; return; }   // Shift-drag on empty space: box select
+    select(null);
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
+    cv.classList.add('panning');
+  });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  function startTransform(l, h, p) {
+    const sz = layerSize(l);
+    return { kind: h.kind, id: l.id, h, start: p, snap: JSON.parse(JSON.stringify(l)), size: sz, moved: false,
+      startAngle: Math.atan2(p.y - l.y, p.x - l.x), anchor: toWorld(l, { x: -(h.a || 0) * sz.w / 2, y: -(h.b || 0) * sz.h / 2 }),
+      members: l.type === 'multi' ? selected().filter(m => m.visible && !m.locked).map(m => JSON.parse(JSON.stringify(m))) : null };
+  }
+  // several layers scaled or turned together, about the selection box
+  function transformMembers(d, p, e) {
+    const c = { x: d.snap.x, y: d.snap.y };
+    if (d.kind === 'rot') {
+      let a = (Math.atan2(p.y - c.y, p.x - c.x) - d.startAngle) / RAD;
+      if (e.shiftKey) a = Math.round(a / 15) * 15;
+      const co = Math.cos(a * RAD), si = Math.sin(a * RAD);
+      for (const s0 of d.members) {
+        const m = byId(s0.id); if (!m) continue;
+        const dx = s0.x - c.x, dy = s0.y - c.y;
+        m.x = c.x + dx * co - dy * si; m.y = c.y + dx * si + dy * co; m.rot = ((s0.rot + a + 540) % 360) - 180;
+      }
+      return;
+    }
+    const anchor = e.altKey ? c : d.anchor, q0 = { x: d.start.x - anchor.x, y: d.start.y - anchor.y }, len2 = q0.x * q0.x + q0.y * q0.y || 1;
+    const k = Math.max(0.02, ((p.x - anchor.x) * q0.x + (p.y - anchor.y) * q0.y) / len2);
+    for (const s0 of d.members) {
+      const m = byId(s0.id); if (!m) continue;
+      applyScale(m, s0, k); m.x = anchor.x + (s0.x - anchor.x) * k; m.y = anchor.y + (s0.y - anchor.y) * k;
+    }
+  }
+  cv.addEventListener('pointermove', e => {
+    const p = toDoc(e);
+    $('cursorPos').textContent = p.x >= 0 && p.y >= 0 && p.x <= doc.w && p.y <= doc.h ? `${(p.x / 8).toFixed(1)}, ${(p.y / 8).toFixed(1)} mm` : '';
+    pointerAt = p;
+    if (drag && drag.kind === 'draw') { extendStroke(e); return; }
+    if (drawMode) { cv.style.cursor = spaceDown ? 'grab' : 'none'; if (!drag) { requestRender(); return; } }
+    else if ($('rulersOn').checked && !drag) requestRender();
+    if (!drag) {
+      const h = hitHandle(L() || multiBox(), p), hit = h ? null : hitLayer(p);
+      cv.style.cursor = spaceDown ? 'grab' : h ? (h.kind === 'rot' ? 'crosshair' : h.kind === 'side' ? (h.a ? 'ew-resize' : 'ns-resize') : 'nwse-resize') : hit ? 'move' : 'default';
+      const hv = hit ? hit.id : null;
+      if (hv !== hover) { hover = hv; requestRender(); }
+      return;
+    }
+    if (drag.kind === 'pan') { view.ox = drag.ox + e.clientX - drag.sx; view.oy = drag.oy + e.clientY - drag.sy; view.fitted = false; requestRender(); return; }
+    if (drag.kind === 'marquee') { drag.b = p; requestRender(); return; }
+    if (drag.kind === 'move') {
+      if (!drag.ids.length) return;
+      if (!drag.moved) { checkpoint(); drag.moved = true; }
+      let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+      guides = [];
+      if ($('snapOn').checked && !e.altKey) ({ dx, dy } = snapMove(new Set(drag.ids), drag.box, dx, dy));
+      drag.ids.forEach((id, i) => { const m = byId(id); if (m) { m.x = drag.starts[i].x + dx; m.y = drag.starts[i].y + dy; } });
+      changed(); syncPropValues(); return;
+    }
+    if (drag.members) { if (!drag.moved) { checkpoint(); drag.moved = true; } transformMembers(drag, p, e); changed(); return; }
+    const l = byId(drag.id);
+    if (!l) return;
+    if (!drag.moved) { checkpoint(); drag.moved = true; }
+    if (drag.kind === 'rot') {
+      let r = drag.snap.rot + (Math.atan2(p.y - l.y, p.x - l.x) - drag.startAngle) / RAD;
+      if (e.shiftKey) r = Math.round(r / 15) * 15;
+      l.rot = ((r + 540) % 360) - 180;
+    } else scaleLayer(l, drag, p, e.altKey, e.shiftKey);
+    changed(); syncPropValues();
+  });
+  cv.addEventListener('pointerleave', () => { pointerAt = null; requestRender(); });
+  const endDrag = () => {
+    if (drag && drag.kind === 'draw') { const l = byId(drag.id); if (l) recentreDraw(l); changed(); renderLayers(); renderProps(); }
+    if (drag && drag.kind === 'marquee') {   // everything the box touches (with its group) joins the selection
+      const x0 = Math.min(drag.a.x, drag.b.x), x1 = Math.max(drag.a.x, drag.b.x), y0 = Math.min(drag.a.y, drag.b.y), y1 = Math.max(drag.a.y, drag.b.y);
+      const hits = doc.layers.filter(l => {
+        if (!l.visible || l.locked) return false;
+        const b = aabb(l);
+        return l.type === 'filter' ? b.x0 >= x0 && b.x1 <= x1 && b.y0 >= y0 && b.y1 <= y1 : b.x0 < x1 && b.x1 > x0 && b.y0 < y1 && b.y1 > y0;   // a filter only when wholly inside
+      });
+      const ids = new Set(drag.keep); for (const h of hits) for (const m of groupOf(h)) ids.add(m.id);
+      selectIds([...ids], hits.length ? hits[hits.length - 1].id : null);
+    }
+    if (drag && drag.moved) { renderLayers(); scheduleDots(); }
+    if (drag && drag.kind === 'pan') cv.classList.remove('panning');
+    drag = null; guides = []; requestRender();
+  };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('dblclick', e => {
+    const hit = hitLayer(toDoc(e));
+    if (hit && hit.type === 'text') { select(hit.id); const ta = document.querySelector('#props textarea'); if (ta) { ta.focus(); ta.select(); } }
+  });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = toDoc(e);
+    if (e.shiftKey && !e.ctrlKey) { view.ox -= e.deltaY || e.deltaX; view.fitted = false; requestRender(); return; }
+    const k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
+    zoomTo(view.s * k, p.sx, p.sy);
+  }, { passive: false });
+
+  function snapMove(skip, box, dx, dy) {
+    const thr = 7 / view.s, xs = [0, doc.w / 2, doc.w], ys = [0, doc.h / 2, doc.h];
+    if (doc.grid.show && doc.grid.snap) {   // grid cell edges and centres
+      const { xs: gx, ys: gy } = gridCells();
+      for (const [a, b] of gx) xs.push(a, (a + b) / 2, b);
+      for (const [a, b] of gy) ys.push(a, (a + b) / 2, b);
+    }
+    for (const o of doc.layers) { if (skip.has(o.id) || !o.visible) continue; const b = aabb(o); xs.push(b.x0, (b.x0 + b.x1) / 2, b.x1); ys.push(b.y0, (b.y0 + b.y1) / 2, b.y1); }
+    const best = (targets, edges, d) => {
+      let pick = null;
+      for (const t of targets) for (const e of edges) { const diff = t - (e + d); if (Math.abs(diff) < thr && (!pick || Math.abs(diff) < Math.abs(pick.diff))) pick = { diff, t }; }
+      return pick;
+    };
+    const bx = best(xs, [box.x0, (box.x0 + box.x1) / 2, box.x1], dx), by = best(ys, [box.y0, (box.y0 + box.y1) / 2, box.y1], dy);
+    if (bx) { dx += bx.diff; guides.push({ x: bx.t }); }
+    if (by) { dy += by.diff; guides.push({ y: by.t }); }
+    return { dx, dy };
+  }
+
+  // corners scale evenly (from the opposite corner, or the centre with Alt; Shift lets an image's corner squish or stretch);
+  // side handles stretch shapes and images, and set text wrap width
+  function scaleLayer(l, d, p, fromCentre, free) {
+    const s0 = d.snap, h = d.h;
+    const anchor = fromCentre ? { x: s0.x, y: s0.y } : d.anchor;
+    const loc = q => { const dx = q.x - anchor.x, dy = q.y - anchor.y, c = Math.cos(-s0.rot * RAD), s = Math.sin(-s0.rot * RAD); return { x: dx * c - dy * s, y: dx * s + dy * c }; };
+    const q = loc(p), q0 = loc(d.start);
+    if (h.kind === 'corner' && free && l.type === 'image') {
+      const base = imageBase(l), w = Math.max(4, (fromCentre ? 2 : 1) * q.x * h.a), hh = Math.max(4, (fromCentre ? 2 : 1) * q.y * h.b);
+      l.sx = w / base.w; l.sy = hh / base.h;
+      const ns = layerSize(l), off = fromCentre ? { x: 0, y: 0 } : { x: h.a * ns.w / 2, y: h.b * ns.h / 2 };
+      const c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
+      l.x = anchor.x + off.x * c - off.y * s; l.y = anchor.y + off.x * s + off.y * c;
+    } else if (h.kind === 'corner') {
+      const dia = { x: q0.x, y: q0.y }, len2 = dia.x * dia.x + dia.y * dia.y || 1;
+      const k = Math.max(0.02, (q.x * dia.x + q.y * dia.y) / len2);
+      applyScale(l, s0, k);
+      const ns = layerSize(l), off = fromCentre ? { x: 0, y: 0 } : { x: h.a * ns.w / 2, y: h.b * ns.h / 2 };
+      const c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
+      l.x = anchor.x + off.x * c - off.y * s; l.y = anchor.y + off.x * s + off.y * c;
+    } else {
+      const along = h.a ? q.x * h.a : q.y * h.b;
+      const full = Math.max(4, fromCentre ? 2 * along : along);
+      if (l.type === 'text') l.wrap = Math.max(l.size * 0.5, full - 2 * l.size * l.pad / 100);
+      else if (l.type === 'image') { const base = imageBase(l); if (h.a) l.sx = full / base.w; else l.sy = full / base.h; }
+      else if (h.a) l.w = Math.round(full); else l.h = Math.round(full);
+      const ns = layerSize(l), c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
+      if (fromCentre) { l.x = s0.x; l.y = s0.y; }
+      else { const off = h.a ? { x: h.a * ns.w / 2, y: 0 } : { x: 0, y: h.b * ns.h / 2 }; l.x = anchor.x + off.x * c - off.y * s; l.y = anchor.y + off.x * s + off.y * c; }
+    }
+  }
+  // an image's size before any squish or stretch, in dots
+  function imageBase(l) {
+    const a = assets.get(l.asset), c = l.crop;
+    return { w: Math.max(1, (a ? a.img.naturalWidth : 100) * (1 - c.l - c.r) * l.scale), h: Math.max(1, (a ? a.img.naturalHeight : 100) * (1 - c.t - c.b) * l.scale) };
+  }
+  function applyScale(l, s0, k) {
+    if (l.type === 'image' || l.type === 'draw') l.scale = s0.scale * k;
+    else if (l.type === 'code') {   // whole dots per module keep the code scannable
+      l.module = Math.max(1, Math.round(s0.module * k));
+      const kk = l.module / s0.module; l.barH = Math.max(8, Math.round(s0.barH * kk)); l.capSize = Math.max(8, Math.round(s0.capSize * kk));
+    }
+    else if (l.type === 'text') { l.size = Math.max(2, +(s0.size * k).toFixed(1)); l.stroke = +(s0.stroke * k).toFixed(1); if (s0.wrap) l.wrap = s0.wrap * k; }
+    else if (l.type === 'filter') { l.w = Math.max(1, Math.round(s0.w * k)); l.h = Math.max(1, Math.round(s0.h * k)); }
+    else { l.w = Math.max(1, Math.round(s0.w * k)); l.h = Math.max(1, Math.round(s0.h * k)); l.stroke = +(s0.stroke * k).toFixed(1); l.radius = s0.radius * k; }
+  }
+
+  // ---------- history & autosave ----------
+  let undoStack = [], redoStack = [], lastKey = null, lastTime = 0;
+  const snapshot = () => JSON.stringify({ doc, sel, selIds: [...selSet] });
+  function checkpoint(key) {
+    const now = Date.now();
+    if (key && key === lastKey && now - lastTime < 1200) { lastTime = now; return; }
+    lastKey = key || null; lastTime = now;
+    undoStack.push(snapshot()); if (undoStack.length > 150) undoStack.shift();
+    redoStack = []; updateHistory();
+  }
+  function restore(s) { const o = JSON.parse(s); doc = o.doc; sel = o.sel; selSet = new Set(o.selIds || (o.sel ? [o.sel] : [])); syncDocControls(); renderLayers(); renderProps(); changed(); }
+  function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); lastKey = null; updateHistory(); }
+  function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); lastKey = null; updateHistory(); }
+  function updateHistory() { $('btnUndo').disabled = !undoStack.length; $('btnRedo').disabled = !redoStack.length; }
+
+  // autosave in IndexedDB (images can be far bigger than localStorage allows); quietly does nothing if unavailable
+  const idb = (() => {
+    let p = null;
+    const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('poster-maker-pro', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+    const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', mode), st = t.objectStore('kv'), r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }));
+    const orTimeout = pr => Promise.race([pr, new Promise(r => setTimeout(() => r(null), 2000))]);   // a stuck database must not stop the app starting
+    return { get: k => orTimeout(tx('readonly', s => s.get(k))).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null) };
+  })();
+  let saveTimer = 0;
+  function autosave() { clearTimeout(saveTimer); saveTimer = setTimeout(() => idb.set('autosave', projectData()), 800); }
+
+  // something about the poster changed: redraw, rebuild the dots later, save later
+  function changed(save = true) { requestRender(); scheduleDots(); updateInfo(); if (save) autosave(); }
+
+  // ---------- project files ----------
+  function projectData() {
+    const used = new Set(doc.layers.filter(l => l.type === 'image').map(l => l.asset)), a = {};
+    for (const id of used) if (assets.has(id)) a[id] = assets.get(id).src;
+    return { app: 'poster-maker-pro', version: 1, doc, assets: a };
+  }
+  function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('could not read image')); i.src = src; }); }
+  // ---------- files from the old Poster Maker apps (Epson "poster-maker", Zebra "label-poster-maker") ----------
+  // Old posters were a canvas in their own pixels with one background photo (cropped by zoom and position) and text boxes in six
+  // styles. This turns one into a Pro project: the photo becomes an image layer, each text box a text layer, and the page is
+  // sized to the same shape for the same printer and turned the same way.
+  const LEGACY_FONTS = { 'Inter': ['Inter', 'Noto Sans', 'DejaVu Sans'], 'Anton': ['Anton', 'Impact', 'Oswald', 'Bebas Neue'],
+    'Playfair Display': ['Playfair Display', 'Georgia', 'DejaVu Serif'], 'Space Mono': ['Space Mono', 'DejaVu Sans Mono', 'Liberation Mono'],
+    'Impact': ['Impact', 'Anton', 'Oswald'], 'Georgia': ['Georgia', 'DejaVu Serif', 'Liberation Serif'],
+    'Courier New': ['Courier New', 'Liberation Mono', 'DejaVu Sans Mono'], 'Arial': ['Arial', 'Liberation Sans', 'Arimo', 'DejaVu Sans'] };
+  function legacyFont(name, bold, italic) {
+    const family = [name, ...(LEGACY_FONTS[name] || [])].find(f => FAMILIES.has(f)) || defaultFamily();
+    const faces = FAMILIES.get(family) || [], want = bold ? 700 : 400;
+    const face = faces.slice().sort((a, b) => ((a.italic !== italic) * 1000 + Math.abs(a.weight - want)) - ((b.italic !== italic) * 1000 + Math.abs(b.weight - want)))[0];
+    return { font: family, fontStyle: face ? face.style : 'Regular', swapped: family !== name };
+  }
+  // the six old text styles as Pro text settings
+  const LEGACY_STYLES = {
+    black: { fill: 0, box: -1, invert: 'none' }, white: { fill: 255, box: -1, invert: 'none' },
+    blackbg: { fill: 0, box: 255, invert: 'none' }, whitebg: { fill: 255, box: 0, invert: 'none' },
+    inv: { fill: 0, box: -1, invert: 'below' },       // text that flips the picture under it
+    invbg: { fill: 255, box: 0, invert: 'below' },    // a box that flips the picture, with the letters left showing the original
+  };
+  async function convertLegacy(p, fileName) {
+    const zebraFile = p.app === 'label-poster-maker', c = p.canvas || {};
+    if (!Array.isArray(p.items) || !c) throw new Error('this looks like an old Poster Maker file, but it has no layout in it');
+    const W = num(c.width, 16, 20000, 576), H = num(c.height, 16, 20000, 864), pr = p.print || {};
+    const out = { app: 'poster-maker-pro', version: 1, assets: {}, doc: { printer: zebraFile ? 'zebra' : 'epson', layers: [] } }, d = out.doc, notes = [];
+    let dw, dh;   // the Pro page, in dots, and how the old canvas maps onto it
+    if (zebraFile) {
+      const landscape = c.labelSize === '6x4';
+      Object.assign(d, { size: '4x6', orient: landscape ? 'cw' : 'up' });
+      const across = 808, along = 1218;
+      dw = landscape ? along : across; dh = landscape ? across : along;
+    } else {
+      const o = String(pr.orient);
+      Object.assign(d, { size: 'ratio', ratio: { w: +(W / H).toFixed(4), h: 1 }, orient: o === '90' ? 'cw' : o === '-90' ? 'ccw' : 'up' });
+      if (d.orient === 'up') { dw = 576; dh = Math.round(576 * H / W); } else { dw = Math.round(576 * W / H); dh = 576; }
+      if (Math.max(dw, dh) > 2400) notes.push('it is longer than the old app allowed (it shrank such posters), so it prints at full size here');
+    }
+    const bg = String(c.blankBg || '#ffffff').toLowerCase();
+    d.bg = bg === '#000000' ? 0 : bg === '#808080' ? 128 : 255;
+    const kx = dw / W, ky = dh / H, k = (kx + ky) / 2;
+    const tone = { ...defaultTone(), dither: ['floyd', 'atkinson', 'ordered'].includes(pr.dither) ? pr.dither : 'atkinson',
+      autoLevels: zebraFile ? pr.autoLevels !== false : pr.autoLevels === true, autoTone: zebraFile ? pr.autoTone !== false : pr.autoTone === true,
+      ink: num(pr.ink, 15, 70, 34), contrast: num(pr.contrast, 50, 200, 100), bright: num(pr.bright, -80, 80, 0), lighten: num(pr.lighten, 0, 100, 30) };
+    if (typeof p.image === 'string' && p.image.startsWith('data:image/')) {
+      const img = await loadImg(p.image), iw = img.naturalWidth, ih = img.naturalHeight, id = uid();
+      out.assets[id] = p.image;
+      // the window of the photo the old canvas showed: the biggest one of the canvas's shape, made smaller by the zoom
+      const a = W / H, cr = p.crop || {}, zoom = num(cr.zoom, 1, 5, 1), px = num(cr.px, 0, 1, 0.5), py = num(cr.py, 0, 1, 0.5);
+      let sw, sh; if (iw / ih > a) { sh = ih; sw = ih * a; } else { sw = iw; sh = iw / a; }
+      sw /= zoom; sh /= zoom;
+      const sx0 = (iw - sw) * px, sy0 = (ih - sh) * py, scale = dw / sw;
+      const photo = { type: 'image', asset: id, name: 'Photo', x: dw / 2, y: dh / 2, scale, sx: 1, sy: (dh / sh) / scale,
+        crop: { l: sx0 / iw, t: sy0 / ih, r: (iw - sx0 - sw) / iw, b: (ih - sy0 - sh) / ih }, tone, print: pr.dither === 'threshold' ? 'sharp' : 'photo' };
+      if (pr.dither === 'threshold') notes.push('its photo used the old threshold-only dither, so it prints as line art here');
+      d.layers.push(photo);
+    }
+    let swapped = new Set();
+    for (const o of p.items.slice(0, 500)) {
+      const st = LEGACY_STYLES[o.style] || LEGACY_STYLES.blackbg, f = legacyFont(String(o.font || 'Inter'), !!o.bold, !!o.italic);
+      if (f.swapped) swapped.add(`${o.font} → ${f.font}`);
+      d.layers.push({ type: 'text', text: String(o.text ?? ''), x: num(o.x, -1e5, 1e5, W / 2) * kx, y: num(o.y, -1e5, 1e5, H / 2) * ky,
+        size: num(o.size, 4, 5000, 80) * k, font: f.font, fontStyle: f.fontStyle, upper: !!o.upper,
+        align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'center', track: num(o.track, -10, 60, 0), lead: num(o.lead, 70, 200, 115),
+        pad: num(o.pad, 0, 100, 20), rot: num(o.rot, -180, 180, 0), ...st });
+    }
+    if (swapped.size) notes.push('fonts not installed here were swapped: ' + [...swapped].join(', '));
+    out.notes = notes; out.counts = { text: p.items.length, photo: !!p.image };
+    return out;
+  }
+  async function loadProject(data) {
+    if (!data || data.app !== 'poster-maker-pro' || !data.doc) throw new Error('not a Poster Maker Pro project');
+    for (const [id, src] of Object.entries(data.assets || {})) if (!assets.has(id)) assets.set(id, { src, img: await loadImg(src) });
+    const d = data.doc;
+    const printer = d.printer === 'zebra' ? 'zebra' : 'epson';
+    let orient = ['up', 'cw', 'ccw'].includes(d.orient) ? d.orient : 'up';
+    if (printer === 'zebra' && d.size === '6x4' && !d.orient) { d.size = '4x6'; orient = 'cw'; }   // the old landscape label
+    const size = SIZES[printer].some(([k]) => k === d.size) ? d.size : SIZES[printer][0][0];
+    const r = d.ratio || {}, lb = d.label || {};
+    const t = d.tiles || {};
+    const m = d.merge && Array.isArray(d.merge.headers) && Array.isArray(d.merge.rows) ? { headers: d.merge.headers.map(String), rows: d.merge.rows.filter(Array.isArray), cur: num(d.merge.cur, 0, 1e6, 0) } : null;
+    doc = { printer, size, customMm: num(d.customMm, 1, 1750, 300), ratio: { w: num(r.w, 0.1, 100, 3), h: num(r.h, 0.1, 100, 2) },
+      label: { w: num(lb.w, 0.75, 4.09, 4), l: num(lb.l, 0.5, 6, 6) }, orient, sheet: { size: ['4x6', '4x4'].includes((d.sheet || {}).size) ? d.sheet.size : 'none',
+        fill: (d.sheet || {}).fill === 'next' ? 'next' : 'same', gap: num((d.sheet || {}).gap, 0, 20, 0), cut: (d.sheet || {}).cut !== false }, tiles: { cols: num(t.cols, 1, 8, 1) | 0, rows: num(t.rows, 1, 8, 1) | 0 },
+      tileMarks: !!d.tileMarks, merge: m, bg: [0, 128, 192, 255].includes(d.bg) ? d.bg : 255, layers: [] };
+    const gd = d.grid || {};
+    doc.grid = { show: !!gd.show, cols: num(gd.cols, 1, 48, 3) | 0, rows: num(gd.rows, 1, 48, 4) | 0, margin: num(gd.margin, 0, 100, 4), gutter: num(gd.gutter, 0, 50, 2), snap: gd.snap !== false };
+    applySize();
+    const make = { text: () => newText(), shape: l => newShape(l.kind || 'rect'), image: l => newImageBase(l.asset), draw: () => newDraw(), code: l => newCode(l.kind === 'code128' ? 'code128' : 'qr'), filter: () => newFilter() };
+    doc.layers = (Array.isArray(d.layers) ? d.layers : []).filter(l => l && make[l.type] && (l.type !== 'image' || assets.has(l.asset))).map(l => {
+      const out = { ...make[l.type](l), ...l, id: l.id || uid() };
+      if (l.type === 'image') {
+        out.tone = { ...defaultTone(), ...(l.tone || {}) }; out.crop = { l: 0, t: 0, r: 0, b: 0, ...(l.crop || {}) };
+        if (l.tone && l.tone.invert && !l.invert) out.invert = 'self';   // projects from before invert moved to every layer
+      }
+      if (!['none', 'self', 'below'].includes(out.invert)) out.invert = 'none';
+      if (l.type === 'text' && !FAMILIES.has(out.font)) out.font = defaultFamily();
+      if (l.type === 'draw') out.strokes = (Array.isArray(l.strokes) ? l.strokes : []).filter(st => st && Array.isArray(st.pts) && st.pts.length);
+      return out;
+    });
+    sel = null; selSet = new Set();
+  }
+  $('btnSave').onclick = () => {
+    const blob = new Blob([JSON.stringify(projectData())], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'poster.pmp.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setStatus('Project saved as poster.pmp.json in your downloads.', 'ok');
+  };
+  $('btnOpen').onclick = () => $('fileOpen').click();
+  $('fileOpen').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      let data = JSON.parse(await f.text()), legacy = null;
+      if (data && (data.app === 'poster-maker' || data.app === 'label-poster-maker')) { legacy = await convertLegacy(data, f.name); data = legacy; }
+      checkpoint(); await loadProject(data); afterLoad();
+      setStatus(legacy ? `Opened ${f.name} from the old ${data.doc.printer === 'zebra' ? 'label ' : ''}Poster Maker: ${legacy.counts.text} text layer${legacy.counts.text === 1 ? '' : 's'}${legacy.counts.photo ? ' and its photo' : ''}.`
+        + (legacy.notes.length ? ' Note: ' + legacy.notes.join('; ') + '.' : '') + ' Letter sizes can differ slightly, so check it in Print dots view.' : 'Opened ' + f.name, 'ok');
+    } catch (err) { setStatus('Could not open: ' + err.message, 'error'); }
+  };
+  $('btnNew').onclick = () => {
+    if (doc.layers.length && !confirm('Start a new poster? (Undo brings this one back.)')) return;
+    checkpoint(); doc.layers = []; sel = null; selSet = new Set(); afterLoad();
+  };
+  function afterLoad() { syncDocControls(); renderLayers(); renderProps(); fit(); changed(); }
+
+  $('btnExport').onclick = async () => {
+    let c;
+    if (view.mode === 'dots') c = bitsToCanvas(buildPrint());
+    else { c = document.createElement('canvas'); c.width = doc.w; c.height = doc.h; const g = c.getContext('2d'); g.fillStyle = grayCss(doc.bg); g.fillRect(0, 0, c.width, c.height); for (const l of doc.layers) if (l.visible && l.type !== 'filter') drawLayer(g, l); }
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = view.mode === 'dots' ? 'poster-dots.png' : 'poster.png'; a.click();
+    setStatus(`Exported ${a.download} (${c.width} × ${c.height}).`, 'ok');
+  };
+
+  // ---------- adding layers ----------
+  function newImageBase(asset) {
+    return { ...baseLayer('image'), asset, name: 'Image', print: 'photo',
+      scale: 1, sx: 1, sy: 1, flipX: false, flipY: false, crop: { l: 0, t: 0, r: 0, b: 0 }, mask: 'none', maskRound: 12, tone: defaultTone() };
+  }
+  const MAX_IMAGE_SIDE = 4000;
+  async function readImageFile(file) {
+    const src = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+    let img = await loadImg(src), out = src;
+    const big = Math.max(img.naturalWidth, img.naturalHeight);
+    if (big > MAX_IMAGE_SIDE) {   // very large photos are scaled down once on the way in so the project stays light
+      const k = MAX_IMAGE_SIDE / big, c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      out = /png|gif|webp/.test(file.type) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92);
+      img = await loadImg(out);
+    }
+    return { src: out, img };
+  }
+  async function addImages(files, at) {
+    files = [...files].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    checkpoint();
+    let n = 0, last = null;
+    for (const f of files) {
+      try {
+        const a = await readImageFile(f), id = uid();
+        assets.set(id, a);
+        const l = newImageBase(id);
+        l.name = (f.name || 'Image').replace(/\.[^.]+$/, '');
+        l.scale = Math.min(doc.w * 0.9 / a.img.naturalWidth, doc.h * 0.9 / a.img.naturalHeight);
+        if (at) { l.x = at.x + n * 24; l.y = at.y + n * 24; } else { l.x += n * 24; l.y += n * 24; }
+        doc.layers.push(l); last = l; n++;
+      } catch (err) { setStatus(`Could not read ${f.name}: ${err.message}`, 'error'); }
+    }
+    if (last) { select(last.id); renderLayers(); changed(); setStatus(`Added ${n} image${n === 1 ? '' : 's'}.`, 'ok'); }
+  }
+  function addLayer(l) { checkpoint(); doc.layers.push(l); select(l.id); renderLayers(); changed(); }
+  $('addImage').onclick = () => $('fileImage').click();
+  $('fileImage').onchange = e => { addImages(e.target.files); e.target.value = ''; };
+  $('addText').onclick = () => addLayer(newText());
+  $('addVText').onclick = () => addLayer(newText({ text: '縦書き', dir: 'v', size: Math.round(Math.min(doc.tw, doc.th) / 7), font: ['Noto Sans CJK JP', 'Noto Serif CJK JP', ...FAMILIES.keys()].find(f => FAMILIES.has(f) && /CJK|Gothic|Mincho/.test(f)) || defaultFamily() }));
+  $('addRect').onclick = () => addLayer(newShape('rect'));
+  $('addEllipse').onclick = () => addLayer(newShape('ellipse'));
+  $('addLine').onclick = () => addLayer(newShape('line'));
+  $('addDraw').onclick = () => setDrawMode(!drawMode);
+  $('addQR').onclick = () => addLayer(newCode('qr'));
+  $('addBar').onclick = () => addLayer(newCode('code128'));
+  $('addCrunch').onclick = () => {
+    addLayer(newFilter());
+    if (view.mode !== 'dots') setView('dots');
+    setStatus('Crunch works on the dots of everything below it, so the view switched to Print dots. Drag its edge or name tag to move it.', 'ok');
+  };
+
+  const wrap = $('stageWrap');
+  let dragDepth = 0;
+  wrap.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; $('dropHint').classList.add('on'); } });
+  wrap.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropHint').classList.remove('on'); } });
+  wrap.addEventListener('dragover', e => e.preventDefault());
+  wrap.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; $('dropHint').classList.remove('on');
+    const p = toDoc(e);
+    if (e.dataTransfer.files.length === 1 && /json/.test(e.dataTransfer.files[0].type)) { $('fileOpen').files = e.dataTransfer.files; $('fileOpen').onchange({ target: $('fileOpen') }); return; }
+    addImages(e.dataTransfer.files, p);
+  });
+  window.addEventListener('paste', e => {
+    if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+    const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+    if (files.length) { e.preventDefault(); addImages(files); return; }
+    const t = e.clipboardData.getData('text/plain');
+    if (t) { e.preventDefault(); addLayer(newText({ text: t.slice(0, 2000) })); }
+  });
+
+  // ---------- selection, order ----------
+  function select(id) { selectIds(id ? [id] : [], id); }
+  function selectIds(ids, primary) {
+    selSet = new Set(ids.filter(id => byId(id)));
+    sel = primary && selSet.has(primary) ? primary : [...selSet].pop() ?? null;
+    renderLayers(); renderProps(); requestRender();
+  }
+  // up/down one step, or to the top/bottom; several selected layers keep their order among themselves
+  function move(dir) {
+    const ids = selSet, a = doc.layers;
+    if (!ids.size) return;
+    checkpoint();
+    if (dir === 'top' || dir === 'bottom') { const s = a.filter(l => ids.has(l.id)), r = a.filter(l => !ids.has(l.id)); doc.layers = dir === 'top' ? [...r, ...s] : [...s, ...r]; }
+    else if (dir > 0) { for (let i = a.length - 2; i >= 0; i--) if (ids.has(a[i].id) && !ids.has(a[i + 1].id)) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
+    else for (let i = 1; i < a.length; i++) if (ids.has(a[i].id) && !ids.has(a[i - 1].id)) [a[i], a[i - 1]] = [a[i - 1], a[i]];
+    renderLayers(); changed();
+  }
+  function duplicate() {
+    const ms = selected(); if (!ms.length) return;
+    checkpoint();
+    const regroup = new Map(), copies = ms.map(l => {
+      const c = JSON.parse(JSON.stringify(l)); c.id = uid(); c.x += 20; c.y += 20; c.locked = false;
+      if (c.group) { if (!regroup.has(c.group)) regroup.set(c.group, uid()); c.group = regroup.get(c.group); }   // copies form their own group
+      return c;
+    });
+    doc.layers.splice(Math.max(...ms.map(l => doc.layers.indexOf(l))) + 1, 0, ...copies);
+    selectIds(copies.map(c => c.id)); changed();
+  }
+  function remove() { if (!selSet.size) return; checkpoint(); doc.layers = doc.layers.filter(x => !selSet.has(x.id)); select(null); changed(); }
+
+  // ---------- combining layers ----------
+  // a group stays editable: its layers are picked up, moved, scaled and turned together
+  function groupSel() {
+    const ms = selected(); if (ms.length < 2) return setStatus('Select two or more layers to group (Shift-click, or Shift-drag a box).', 'error');
+    checkpoint();
+    const gid = uid(), top = Math.max(...ms.map(l => doc.layers.indexOf(l))), rest = doc.layers.filter(l => !selSet.has(l.id));
+    ms.forEach(l => { l.group = gid; });
+    const at = rest.indexOf(doc.layers.slice(top + 1).find(l => !selSet.has(l.id)));   // keep the group where its top layer was
+    rest.splice(at < 0 ? rest.length : at, 0, ...ms); doc.layers = rest;
+    renderLayers(); renderProps(); changed(); setStatus(`Grouped ${ms.length} layers. Click any of them to pick up the group.`, 'ok');
+  }
+  function ungroupSel() {
+    const ms = selected().filter(l => l.group); if (!ms.length) return;
+    checkpoint(); ms.forEach(l => { delete l.group; }); renderLayers(); renderProps(); changed(); setStatus('Ungrouped.', 'ok');
+  }
+  // flattening draws layers, as they look, into one image layer at twice the print resolution (filters can't be flattened)
+  async function flattenLayers(ms, name) {
+    const R = 2, b = unionBox(ms, true), x0 = Math.floor(b.x0), y0 = Math.floor(b.y0);
+    const bw = Math.ceil(b.x1) - x0, bh = Math.ceil(b.y1) - y0, k = Math.min(R, 8000 / Math.max(bw, bh));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bw * k)); c.height = Math.max(1, Math.round(bh * k));
+    const g = c.getContext('2d'); g.scale(k, k); g.translate(-x0, -y0);
+    for (const l of ms) drawLayer(g, l);
+    const src = c.toDataURL('image/png'), id = uid();
+    assets.set(id, { src, img: await loadImg(src) });
+    const nl = newImageBase(id);
+    Object.assign(nl, { name, scale: 1 / k, x: x0 + bw / 2, y: y0 + bh / 2,
+      print: ms.some(l => l.type === 'image' && l.print === 'photo') ? 'photo' : ms.some(l => printMode(l) === 'pattern') ? 'pattern' : 'sharp' });
+    if (ms.length === 1 && ms[0].group) nl.group = ms[0].group;
+    const top = Math.max(...ms.map(l => doc.layers.indexOf(l)));
+    doc.layers.splice(top + 1, 0, nl); doc.layers = doc.layers.filter(l => !ms.includes(l));
+    return nl;
+  }
+  // merging flattens several layers into one image; undo brings them back
+  async function mergeSel() {
+    const ms = selected().filter(l => l.visible && l.type !== 'filter');
+    if (ms.length < 2) return setStatus('Select two or more visible layers to merge.', 'error');
+    await ensureSymbols(); await waitFonts();
+    checkpoint();
+    const nl = await flattenLayers(ms, 'Merged');
+    selectIds([nl.id]); changed();
+    setStatus(`Merged ${ms.length} layers into one image, printed as “${nl.print}”. Undo (Ctrl+Z) splits them again.`, 'ok');
+  }
+  // rasterizing turns each selected text, drawing, code or shape into a picture of itself
+  async function rasterizeSel() {
+    const ms = selected().filter(l => l.visible && l.type !== 'image' && l.type !== 'filter');
+    if (!ms.length) return setStatus('Select a text, drawing, code or shape layer to rasterize.', 'error');
+    await ensureSymbols(); await waitFonts();
+    checkpoint();
+    const made = [];
+    for (const l of ms) made.push(await flattenLayers([l], 'Raster: ' + layerName(l)));
+    selectIds(made.map(n => n.id)); changed();
+    setStatus(`Rasterized ${ms.length} layer${ms.length === 1 ? '' : 's'} into image${ms.length === 1 ? '' : 's'}: it can now be squished, cropped and toned like a picture. Undo brings the text back.`, 'ok');
+  }
+  // splitting text makes one text layer per letter, in place and grouped, so each can be moved and turned by itself
+  function splitLetters() {
+    const l = L(); if (!l || l.type !== 'text') return;
+    const keep = ['font', 'fontStyle', 'size', 'track', 'fill', 'stroke', 'strokeFill', 'box', 'opacity', 'print', 'invert'], gid = uid(), letters = [];
+    letterPlaces(l).forEach((p, i) => {
+      if (!p.ch.trim()) return;
+      const at = toWorld(l, { x: p.x, y: p.y }), n = newText({ text: p.ch, upper: false, dir: 'h', arc: 0, wrap: 0, pad: 0, align: 'center', x: at.x, y: at.y });
+      for (const k of keep) n[k] = l[k];
+      n.rot = ((l.rot + (p.rot + letterTurn(l, i)) / RAD) % 360 + 540) % 360 - 180; n.group = gid;
+      letters.push(n);
+    });
+    if (!letters.length) return;
+    checkpoint();
+    doc.layers.splice(doc.layers.indexOf(l), 1, ...letters);
+    selectIds(letters.map(n => n.id)); changed();
+    setStatus(`Split into ${letters.length} letters, grouped. Click one in the layers list (or Shift-click on the page) to turn it alone; “Turn each” turns them all.`, 'ok');
+  }
+  $('lUp').onclick = () => move(1); $('lDown').onclick = () => move(-1); $('lDup').onclick = duplicate; $('lDel').onclick = remove;
+
+  const layerName = l => l.name || (l.type === 'text' ? (l.text.split('\n')[0] || 'Text').slice(0, 40) : l.type === 'shape' ? { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' }[l.kind]
+    : l.type === 'code' ? (l.kind === 'qr' ? 'QR: ' : 'Barcode: ') + l.data.slice(0, 30) : l.type === 'draw' ? 'Drawing' : l.type === 'filter' ? 'Crunch: ' + FILTERS[l.kind] : 'Image');
+  const LAYER_ICONS = { rect: '▭', ellipse: '◯', line: '―', qr: '▦', code128: '║' };
+  function renderLayers() {
+    const ul = $('layers'); ul.innerHTML = '';
+    $('layerCount').textContent = doc.layers.length || '';
+    for (const l of [...doc.layers].reverse()) {
+      const li = document.createElement('li');
+      const above = doc.layers[doc.layers.indexOf(l) + 1];   // the list runs top layer first
+      li.className = (selSet.has(l.id) ? 'sel ' : '') + (l.visible ? '' : 'hidden ') + (l.group ? 'grouped ' + (above && above.group === l.group ? '' : 'gstart') : '');
+      if (l.group) li.title = 'In a group: click it on the page to pick up the whole group';
+      li.draggable = true; li.dataset.id = l.id;
+      const ic = document.createElement('span'); ic.className = 'ic';
+      if (l.type === 'image') ic.style.backgroundImage = `url(${assets.get(l.asset)?.src})`;
+      else ic.textContent = l.type === 'text' ? (l.dir === 'v' ? '縦' : 'T') : l.type === 'draw' ? '✎' : l.type === 'filter' ? '▒' : LAYER_ICONS[l.kind];
+      if (l.invert === 'self' || l.invert === 'below') ic.style.cssText += ';background:#1d1d1b;color:#fff';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = layerName(l); nm.title = 'Double-click to rename';
+      nm.ondblclick = ev => {
+        ev.stopPropagation();
+        const inp = document.createElement('input'); inp.value = layerName(l); nm.textContent = ''; nm.appendChild(inp); inp.focus(); inp.select();
+        const done = () => { if (inp.value.trim() !== layerName(l)) { checkpoint(); l.name = inp.value.trim(); } renderLayers(); };
+        inp.onblur = done; inp.onkeydown = k => { if (k.key === 'Enter') inp.blur(); if (k.key === 'Escape') { inp.value = layerName(l); inp.blur(); } };
+      };
+      const eye = document.createElement('button'); eye.className = 'tg' + (l.visible ? '' : ' off'); eye.textContent = l.visible ? '👁' : '—'; eye.title = l.visible ? 'Hide' : 'Show';
+      eye.onclick = ev => { ev.stopPropagation(); checkpoint(); l.visible = !l.visible; renderLayers(); changed(); };
+      const lock = document.createElement('button'); lock.className = 'tg' + (l.locked ? ' off' : ''); lock.textContent = l.locked ? '🔒' : '🔓'; lock.title = l.locked ? 'Unlock' : 'Lock (can’t be dragged on the canvas)';
+      lock.onclick = ev => { ev.stopPropagation(); checkpoint(); l.locked = !l.locked; renderLayers(); requestRender(); };
+      li.append(ic, nm, eye, lock);
+      li.onclick = ev => { if (ev.shiftKey || ev.ctrlKey || ev.metaKey) selectIds(selSet.has(l.id) ? [...selSet].filter(id => id !== l.id) : [...selSet, l.id], l.id); else select(l.id); };
+      li.ondragstart = ev => { ev.dataTransfer.setData('text/x-layer', l.id); ev.dataTransfer.effectAllowed = 'move'; };
+      li.ondragover = ev => { if (!ev.dataTransfer.types.includes('text/x-layer')) return; ev.preventDefault(); const r = li.getBoundingClientRect(), above = ev.clientY < r.top + r.height / 2; li.classList.toggle('drop-above', above); li.classList.toggle('drop-below', !above); };
+      li.ondragleave = () => li.classList.remove('drop-above', 'drop-below');
+      li.ondrop = ev => {
+        ev.preventDefault(); const above = li.classList.contains('drop-above'); li.classList.remove('drop-above', 'drop-below');
+        const id = ev.dataTransfer.getData('text/x-layer'), m = byId(id); if (!m || m === l) return;
+        checkpoint();
+        doc.layers = doc.layers.filter(x => x !== m);
+        const t = doc.layers.indexOf(l);
+        doc.layers.splice(above ? t + 1 : t, 0, m);   // the list shows the top layer first
+        renderLayers(); changed();
+      };
+      ul.appendChild(li);
+    }
+    ['lUp', 'lDown', 'lDup', 'lDel'].forEach(id => $(id).disabled = !selSet.size);
+  }
+
+  // ---------- properties panel ----------
+  const getK = (o, k) => k.split('.').reduce((a, p) => a && a[p], o);
+  const setK = (o, k, v) => { const ps = k.split('.'), last = ps.pop(); ps.reduce((a, p) => a[p], o)[last] = v; };
+  const GRAYS = [[0, 'Black'], [64, '75% grey'], [128, '50% grey'], [192, '25% grey'], [255, 'White']];
+  const DITHER_OPTS = Object.entries(DITHERS).filter(([k]) => k !== 'threshold');
+
+  function specFor(l) {
+    const common = [
+      { h: 'Position' },
+      { k: 'x', label: 'X', type: 'num', step: 1 }, { k: 'y', label: 'Y', type: 'num', step: 1 },
+      { k: 'rot', label: 'Rotate', type: 'range', min: -180, max: 180, step: 0.5, after: [['⟲ 90', () => turn(-90)], ['⟳ 90', () => turn(90)]] },
+      { type: 'buttons', label: 'Align', items: [['⇤', () => alignTo('l'), 'Left edge of page'], ['↔', () => alignTo('cx'), 'Centre across'], ['⇥', () => alignTo('r'), 'Right edge'], ['⤒', () => alignTo('t'), 'Top'], ['↕', () => alignTo('cy'), 'Middle'], ['⤓', () => alignTo('b'), 'Bottom']] },
+      { k: 'opacity', label: 'Opacity', type: 'range', min: 0, max: 1, step: 0.01, pct: true },
+      { k: 'invert', label: 'Invert', type: 'seg', rebuild: true, options: [['none', 'Off'], ['self', 'Itself'], ['below', 'What’s below']] },
+      { type: 'note', when: l => l.invert === 'below', text: 'Where this layer has ink, whatever is underneath flips: black prints white and white prints black.' },
+      { h: 'Printing' },
+      { k: 'print', label: 'Print as', type: 'select', rebuild: true, options: l.type === 'image'
+        ? [['photo', 'Photo (toned + dithered)'], ['sharp', 'Line art (threshold)'], ['pattern', 'Even pattern']]
+        : [['sharp', 'Sharp black & white'], ['pattern', 'Even pattern (greys)']] },
+      { type: 'note', when: l => l.print === 'sharp' && printMode(l) === 'pattern', text: 'Grey or see-through parts print as an even dot pattern.' },
+      { type: 'buttons', label: 'Convert', when: l => l.type === 'draw' || l.type === 'code' || l.type === 'shape', items: [['Rasterize to image', rasterizeSel, 'Turn it into a picture (Undo brings it back)']] },
+    ];
+    if (l.type === 'image') return [
+      { h: 'Image' },
+      { k: 'scale', label: 'Scale', type: 'range', min: 0.01, max: 4, step: 0.005, pct: true, log: true },
+      { type: 'buttons', label: 'Size', items: [['Fit page', () => fitImage('fit')], ['Fill page', () => fitImage('fill')], ['1 px = 1 dot', () => fitImage('px')]] },
+      { k: 'sx', label: 'Stretch across', type: 'range', min: 0.1, max: 5, step: 0.005, pct: true, log: true },
+      { k: 'sy', label: 'Stretch down', type: 'range', min: 0.1, max: 5, step: 0.005, pct: true, log: true, after: [['Unstretch', () => { setProp('sx', 1); setProp('sy', 1); }]] },
+      { type: 'note', text: 'Or drag a side handle, or Shift-drag a corner, to squish and stretch.' },
+      { type: 'buttons', label: 'Flip', items: [['↔ Flip', () => toggle('flipX')], ['↕ Flip', () => toggle('flipY')]] },
+      { k: 'crop.l', label: 'Crop left', type: 'range', min: 0, max: 0.45, step: 0.005, pct: true },
+      { k: 'crop.r', label: 'Crop right', type: 'range', min: 0, max: 0.45, step: 0.005, pct: true },
+      { k: 'crop.t', label: 'Crop top', type: 'range', min: 0, max: 0.45, step: 0.005, pct: true },
+      { k: 'crop.b', label: 'Crop bottom', type: 'range', min: 0, max: 0.45, step: 0.005, pct: true },
+      { k: 'mask', label: 'Shape', type: 'select', rebuild: true, options: [['none', 'Rectangle'], ['round', 'Rounded'], ['ellipse', 'Circle / oval']] },
+      { k: 'maskRound', label: 'Rounding', type: 'range', min: 0, max: 50, step: 1, when: l => l.mask === 'round' },
+      ...common,
+      { k: 'tone.dither', label: 'Dither', type: 'select', options: DITHER_OPTS, when: l => l.print === 'photo' },
+      { k: 'tone.autoLevels', label: 'Auto levels', type: 'check', when: l => l.print === 'photo' },
+      { k: 'tone.autoTone', label: 'Auto tone', type: 'check', rebuild: true, when: l => l.print === 'photo' },
+      { k: 'tone.ink', label: 'Black dots', type: 'range', min: 15, max: 70, step: 1, unit: '%', when: l => l.print === 'photo' && l.tone.autoTone },
+      { k: 'tone.lighten', label: 'Lighten', type: 'range', min: 0, max: 100, step: 1, when: l => l.print === 'photo' && !l.tone.autoTone },
+      { k: 'tone.contrast', label: 'Contrast', type: 'range', min: 50, max: 200, step: 1, unit: '%', when: l => l.print === 'photo' },
+      { k: 'tone.bright', label: 'Brightness', type: 'range', min: -80, max: 80, step: 1, when: l => l.print === 'photo' },
+      { k: 'tone.threshold', label: 'Threshold', type: 'range', min: 1, max: 254, step: 1, when: l => l.print === 'sharp' },
+      { type: 'note', when: l => l.print === 'photo', text: 'Tone is worked out from this image alone, so each photo gets its own levels.' },
+    ];
+    if (l.type === 'text') return [
+      { h: 'Text' },
+      { k: 'text', type: 'textarea' },
+      { type: 'font' },
+      { k: 'size', label: 'Size', type: 'range', min: 4, max: 600, step: 0.5, log: true, unit: ' dots' },
+      { k: 'dir', label: 'Direction', type: 'seg', rebuild: true, options: [['h', 'Horizontal'], ['v', 'Vertical']] },
+      { k: 'cols', label: 'Columns', type: 'seg', when: l => l.dir === 'v', options: [['rtl', 'Right → left'], ['ltr', 'Left → right']] },
+      { k: 'align', label: 'Align', type: 'seg', options: l => l.dir === 'v' ? [['left', 'Top'], ['center', 'Middle'], ['right', 'Bottom']] : [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] },
+      { k: 'track', label: 'Spacing', type: 'range', min: -30, max: 100, step: 0.5, unit: '%' },
+      { k: 'lead', label: l => l.dir === 'v' ? 'Column gap' : 'Leading', type: 'range', min: 50, max: 250, step: 1, unit: '%' },
+      { k: 'wrap', label: 'Wrap width', type: 'num', step: 1, when: l => l.dir === 'h' && !l.arc, hint: '0 = no wrapping; or drag a side handle' },
+      { k: 'arc', label: 'Curve', type: 'range', min: -360, max: 360, step: 1, unit: '°', rebuild: true, when: l => l.dir === 'h', after: [['Straight', () => setProp('arc', 0)]] },
+      { k: 'spin', label: 'Spin letters', type: 'range', min: -180, max: 180, step: 1, unit: '°', after: [['0', () => setProp('spin', 0), 'Upright again']] },
+      { k: 'jitter', label: 'Random spin', type: 'range', min: 0, max: 180, step: 1, unit: '°', after: [['🎲', () => setProp('seed', (Math.random() * 1e6) | 0), 'Shuffle the random turns']] },
+      { type: 'buttons', label: 'Letters', items: [['Split into letters', splitLetters, 'One layer per letter, grouped, to move and turn each one by hand'], ['Rasterize', rasterizeSel, 'Turn this text into an image (Undo brings the text back)']] },
+      { k: 'upper', label: 'Capitals', type: 'check' },
+      { k: 'fill', label: 'Colour', type: 'gray' },
+      { k: 'stroke', label: 'Outline', type: 'range', min: 0, max: 40, step: 0.5, unit: ' dots' },
+      { k: 'strokeFill', label: 'Outline col.', type: 'gray', when: l => l.stroke > 0 },
+      { k: 'box', label: 'Box', type: 'gray', none: true, rebuild: true },
+      { k: 'pad', label: 'Padding', type: 'range', min: 0, max: 100, step: 1, unit: '%' },
+      ...common,
+    ];
+    if (l.type === 'filter') return [
+      { h: 'Crunch' },
+      { k: 'kind', label: 'Effect', type: 'select', rebuild: true, options: Object.entries(FILTERS) },
+      { k: 'size', label: l => ({ pixelate: 'Block size', noise: 'Grain', glitch: 'Band height', thicken: 'Spread', thin: 'Shrink', scanlines: 'Spacing' })[l.kind], type: 'range', min: 1, max: 64, step: 1, unit: ' dots' },
+      { k: 'amount', label: l => ({ noise: 'Amount', glitch: 'Shift', scanlines: 'Thickness' })[l.kind], type: 'range', min: 0, max: 100, step: 1, unit: '%', when: l => ['noise', 'glitch', 'scanlines'].includes(l.kind) },
+      { k: 'style', label: 'Blocks', type: 'seg', when: l => l.kind === 'pixelate', options: [['solid', 'Solid'], ['dither', 'Patterned']] },
+      { k: 'style', label: 'Lines', type: 'seg', when: l => l.kind === 'scanlines', options: [['white', 'White'], ['black', 'Black']] },
+      { type: 'buttons', label: 'Variation', when: l => l.kind === 'noise' || l.kind === 'glitch', items: [['🎲 Shuffle', () => setProp('seed', (Math.random() * 1e6) | 0), 'A different random pattern']] },
+      { k: 'w', label: 'Width', type: 'num', step: 1 }, { k: 'h', label: 'Height', type: 'num', step: 1 },
+      { type: 'buttons', label: 'Area', items: [['Whole page', () => { const f = L(); if (!f) return; checkpoint(); Object.assign(f, { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h, rot: 0 }); changed(); renderProps(); }]] },
+      { type: 'note', text: 'Crunches the dots of every layer below it, inside its box; layers above it are untouched. The effect shows in Print dots view. Drag its edge or name tag to move it; stack several for more.' },
+      ...common.filter(it => !['opacity', 'invert', 'print'].includes(it.k) && it.h !== 'Printing' && it.type !== 'note' && it.label !== 'Convert'),
+    ];
+    if (l.type === 'draw') return [
+      { h: 'Drawing' },
+      { k: 'scale', label: 'Scale', type: 'range', min: 0.05, max: 8, step: 0.005, pct: true, log: true },
+      { type: 'buttons', label: '', items: [[drawMode ? 'Stop drawing' : '✎ Draw more on this', () => setDrawMode(!drawMode)]] },
+      { type: 'note', text: 'Strokes keep the brush colour they were drawn with. Grey strokes print as an even pattern.' },
+      ...common,
+    ];
+    if (l.type === 'code') return [
+      { h: l.kind === 'qr' ? 'QR code' : 'Barcode (Code 128)' },
+      { k: 'kind', label: 'Type', type: 'seg', rebuild: true, options: [['qr', 'QR code'], ['code128', 'Code 128']] },
+      { k: 'data', type: 'textarea' },
+      { type: 'note', text: 'A web address, any text, or {{column}} from a CSV.' },
+      { k: 'ecc', label: 'Error fix', type: 'select', when: l => l.kind === 'qr', options: [['L', 'Low (7%)'], ['M', 'Medium (15%)'], ['Q', 'Quartile (25%)'], ['H', 'High (30%)']] },
+      { k: 'module', label: 'Module', type: 'num', step: 1, hint: 'dots per square / thinnest bar' },
+      { k: 'barH', label: 'Bar height', type: 'num', step: 1, when: l => l.kind === 'code128' },
+      { k: 'caption', label: 'Caption', type: 'check', rebuild: true, when: l => l.kind === 'code128' },
+      { k: 'capSize', label: 'Caption size', type: 'num', step: 1, when: l => l.kind === 'code128' && l.caption },
+      { k: 'bg', label: 'White back', type: 'check' },
+      { type: 'note', when: l => l.rot % 90 !== 0, text: 'Codes scan best turned by whole quarter turns.' },
+      ...common,
+    ];
+    return [
+      { h: { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' }[l.kind] },
+      { k: 'w', label: l.kind === 'line' ? 'Length' : 'Width', type: 'num', step: 1 },
+      { k: 'h', label: l.kind === 'line' ? 'Thickness' : 'Height', type: 'num', step: 1 },
+      { k: 'radius', label: 'Corners', type: 'range', min: 0, max: 400, step: 1, when: l => l.kind === 'rect' },
+      { k: 'fill', label: l.kind === 'line' ? 'Colour' : 'Fill', type: 'gray', none: l.kind !== 'line' },
+      { k: 'stroke', label: 'Outline', type: 'range', min: 0, max: 80, step: 0.5, unit: ' dots', when: l => l.kind !== 'line' },
+      { k: 'strokeFill', label: 'Outline col.', type: 'gray', when: l => l.kind !== 'line' && l.stroke > 0 },
+      ...common,
+    ];
+  }
+  const fmt = (it, v) => it.pct ? Math.round(v * 1000) / 10 : Math.round(v * 10) / 10;
+  // log sliders: 0..1000 maps to min..max exponentially
+  const toSlider = (it, v) => it.log ? Math.round(1000 * Math.log(v / it.min) / Math.log(it.max / it.min)) : v;
+  const fromSlider = (it, s) => it.log ? it.min * Math.pow(it.max / it.min, s / 1000) : +s;
+
+  let propInputs = [], lastCaret = null;   // lastCaret: where the text cursor was, for inserting {{column}}
+  let propShown = null, propTargets = [];   // the layer whose values the panel shows, and the layers its changes go to
+  const MULTI_TEXT_KEYS = new Set(['size', 'dir', 'cols', 'align', 'track', 'lead', 'arc', 'spin', 'jitter', 'upper', 'fill', 'stroke', 'strokeFill', 'box', 'pad', 'opacity', 'invert']);
+  function scaleTexts(k) {
+    checkpoint('p:multi-size');
+    for (const t of propTargets) if (t.type === 'text') { t.size = clamp(+(t.size * k).toFixed(1), 2, 2000); t.stroke = +(t.stroke * k).toFixed(1); if (t.wrap) t.wrap *= k; }
+    changed(); syncPropValues();
+  }
+  function renderProps() {
+    const host = $('props'); host.innerHTML = ''; propInputs = [];
+    let l = L(), targets = l ? [l] : [];
+    $('docSection').style.display = l ? 'none' : '';
+    let sec = null;
+    const newSec = title => { sec = document.createElement('section'); const h = document.createElement('h2'); h.textContent = title; sec.appendChild(h); host.appendChild(sec); };
+    if (drawMode) { newSec('Brush'); renderBrush(sec); }
+    $('docSection').style.display = selSet.size ? 'none' : '';
+    const btnRow = (items, label = '') => {
+      const r = document.createElement('div'); r.className = 'row';
+      if (label) r.appendChild(Object.assign(document.createElement('label'), { textContent: label }));
+      for (const [t, fn, title] of items) { const b = document.createElement('button'); b.textContent = t; if (title) b.title = title; b.onclick = fn; r.appendChild(b); }
+      sec.appendChild(r);
+    };
+    const note = t => sec.appendChild(Object.assign(document.createElement('div'), { className: 'hint', textContent: t }));
+    if (selSet.size > 1) {
+      const ms = selected(), grouped = ms.length && ms.every(m => m.group && m.group === ms[0].group);
+      newSec(grouped ? `Group of ${ms.length} layers` : `${ms.length} layers selected`);
+      btnRow([grouped ? ['Ungroup', ungroupSel, 'Ctrl+Shift+G'] : ['⧉ Group', groupSel, 'Keep them editable, but move, scale and turn them together (Ctrl+G)'],
+              ['⬒ Merge into one image', mergeSel, 'Flatten them into a single image layer (Ctrl+E)']]);
+      note(grouped ? 'Drag on the page to move them, the corners to scale, the circle to turn. Pick one in the layers list to edit it alone.'
+        : 'Group keeps every layer editable; merge flattens them into one picture (undo brings them back).');
+      btnRow([['⇤', () => alignTo('l'), 'Left edge of page'], ['↔', () => alignTo('cx'), 'Centre across'], ['⇥', () => alignTo('r'), 'Right edge'], ['⤒', () => alignTo('t'), 'Top'], ['↕', () => alignTo('cy'), 'Middle'], ['⤓', () => alignTo('b'), 'Bottom']], 'Align');
+      {   // turn every selected layer about its own centre, to one angle or scattered around it
+        const r = document.createElement('div'); r.className = 'row';
+        const ang = Object.assign(document.createElement('input'), { type: 'number', step: 1, value: Math.round(ms[0].rot), title: 'Turn each selected layer to this angle, about its own centre' });
+        const by = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: 180, step: 1, value: store.get('poster-pro-scatter', 25), title: 'Scatter: up to ± this many degrees' });
+        const go = Object.assign(document.createElement('button'), { textContent: '🎲 Scatter', title: 'Turn each one a random amount, up to ± the second number, around the first' });
+        const wrap = a => ((a % 360) + 540) % 360 - 180;
+        ang.onchange = () => { checkpoint(); for (const m of ms) if (!m.locked) m.rot = wrap(+ang.value || 0); changed(); };
+        go.onclick = () => { const a = num(by.value, 0, 180, 25); store.set('poster-pro-scatter', a); checkpoint(); for (const m of ms) if (!m.locked) m.rot = wrap((+ang.value || 0) + (Math.random() * 2 - 1) * a); changed(); };
+        r.append(Object.assign(document.createElement('label'), { textContent: 'Turn each' }), ang, Object.assign(document.createElement('span'), { className: 'hint', textContent: '° ±' }), by, go);
+        sec.appendChild(r);
+      }
+      btnRow([['Duplicate', duplicate], ['Delete', remove]]);
+      // several text layers: one set of type controls for all of them
+      const texts = ms.filter(m => m.type === 'text');
+      if (!texts.length) { propShown = null; propTargets = []; return; }
+      l = texts[0]; targets = texts;
+      newSec(texts.length > 1 ? `Type · ${texts.length} text layers` : 'Type');
+      note(texts.length > 1 ? 'Shows the first one’s settings; any change you make applies to all of them. A− / A+ resize each one in proportion.' : 'Changes apply to the selected text layer.');
+    }
+    if (!l) { propShown = null; propTargets = []; return; }
+    propShown = l; propTargets = targets;
+    const multi = targets.length > 1 || selSet.size > 1;
+    if (!multi && l.group) {
+      newSec('Group');
+      btnRow([['Select whole group', () => selectIds(groupOf(l).map(m => m.id), l.id)], ['Ungroup', ungroupSel]]);
+    }
+    const update = (it, v, live) => {
+      checkpoint('p:' + (multi ? 'multi' : l.id) + it.k);
+      for (const t of targets) setK(t, it.k, v);
+      if (it.k === 'fill' || it.k === 'strokeFill' || it.k === 'box') renderLayers();
+      if (it.k === 'text' || it.k === 'data' || it.k === 'invert' || it.k === 'kind') renderLayers();
+      if (it.k === 'kind') { l.module = l.kind === 'qr' ? 6 : 3; l.caption = l.kind === 'code128'; }
+      changed();
+      if (it.rebuild && !live) renderProps(); else syncPropValues();
+    };
+    const items = multi
+      ? specFor(l).filter(it => it.type === 'font' || MULTI_TEXT_KEYS.has(it.k) || (it.type === 'note' && it.when)).map(it => it.k === 'size' ? { ...it, after: [['A−', () => scaleTexts(1 / 1.1), 'Smaller, each in proportion'], ['A+', () => scaleTexts(1.1), 'Bigger, each in proportion']] } : it)
+      : specFor(l);
+    for (const it of items) {
+      if (it.h) { newSec(it.h); continue; }
+      if (it.when && !it.when(l)) continue;
+      const row = document.createElement('div'); row.className = 'row';
+      const label = typeof it.label === 'function' ? it.label(l) : it.label;
+      if (label) { const lb = document.createElement('label'); lb.textContent = label; row.appendChild(lb); }
+      if (it.type === 'textarea') {
+        const ta = document.createElement('textarea'); ta.value = getK(l, it.k); ta.spellcheck = false;
+        if (l.type === 'code') ta.style.minHeight = '44px';
+        ta.onblur = () => { lastCaret = { id: l.id, k: it.k, pos: ta.selectionStart }; };
+        ta.oninput = () => update(it, ta.value, true);
+        row.className = 'row full'; row.appendChild(ta);
+        propInputs.push({ it, el: ta });
+      } else if (it.type === 'font') {
+        const b = document.createElement('button'); b.className = 'fontBtn'; b.textContent = l.font;
+        const f = faceOf(l); if (f && f.id !== null) { ensureFace(f); b.style.fontFamily = `"pf${f.id}"`; b.style.fontWeight = f.weight; b.style.fontStyle = f.italic ? 'italic' : 'normal'; }
+        b.onclick = () => openFontPop(b, targets);
+        const lb = document.createElement('label'); lb.textContent = 'Font';
+        row.append(lb, b);
+        sec.appendChild(row);
+        const r2 = document.createElement('div'); r2.className = 'row';
+        const lb2 = document.createElement('label'); lb2.textContent = 'Style';
+        const st = document.createElement('select');
+        for (const face of FAMILIES.get(l.font) || []) st.add(new Option(face.style, face.style));
+        st.value = f ? f.style : '';
+        st.onchange = () => { checkpoint(); for (const t of targets) if ((FAMILIES.get(t.font) || []).some(f => f.style === st.value)) t.fontStyle = st.value; changed(); renderProps(); };
+        r2.append(lb2, st); sec.appendChild(r2);
+        continue;
+      } else if (it.type === 'range') {
+        const r = document.createElement('input'); r.type = 'range';
+        if (it.log) { r.min = 0; r.max = 1000; r.step = 1; } else { r.min = it.min; r.max = it.max; r.step = it.step; }
+        const n = document.createElement('input'); n.type = 'number'; n.step = it.pct ? 1 : it.step;
+        r.oninput = () => { const v = fromSlider(it, +r.value); update(it, it.log ? +v.toFixed(4) : v, true); };
+        n.onchange = () => { const v = it.pct ? +n.value / 100 : +n.value; if (Number.isFinite(v)) update(it, v); };
+        row.append(r, n);
+        if (it.unit) { const u = document.createElement('span'); u.className = 'hint'; u.textContent = it.pct ? '%' : it.unit.trim(); row.appendChild(u); }
+        else if (it.pct) { const u = document.createElement('span'); u.className = 'hint'; u.textContent = '%'; row.appendChild(u); }
+        for (const [t, fn, title] of it.after || []) { const b = document.createElement('button'); b.textContent = t; if (title) b.title = title; b.onclick = fn; row.appendChild(b); }
+        propInputs.push({ it, el: r, num: n });
+      } else if (it.type === 'num') {
+        const n = document.createElement('input'); n.type = 'number'; n.step = it.step;
+        n.onchange = () => { if (Number.isFinite(+n.value)) update(it, +n.value); };
+        row.appendChild(n);
+        if (it.hint) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = it.hint; row.appendChild(h); }
+        propInputs.push({ it, num: n });
+      } else if (it.type === 'select') {
+        const s = document.createElement('select');
+        for (const [v, t] of it.options) s.add(new Option(t, v));
+        s.onchange = () => update(it, s.value);
+        row.appendChild(s); propInputs.push({ it, el: s });
+      } else if (it.type === 'check') {
+        const c = document.createElement('input'); c.type = 'checkbox';
+        c.onchange = () => update(it, c.checked);
+        row.appendChild(c); propInputs.push({ it, el: c, check: true });
+      } else if (it.type === 'seg') {
+        const sg = document.createElement('span'); sg.className = 'seg';
+        const opts = typeof it.options === 'function' ? it.options(l) : it.options;
+        for (const [v, t] of opts) { const b = document.createElement('button'); b.textContent = t; b.dataset.v = v; b.onclick = () => update(it, v); sg.appendChild(b); }
+        row.appendChild(sg); propInputs.push({ it, seg: sg });
+      } else if (it.type === 'gray') {
+        const sw = document.createElement('span'); sw.className = 'swatches';
+        const opts = it.none ? [[-1, 'None'], ...GRAYS] : GRAYS;
+        for (const [v, t] of opts) { const b = document.createElement('button'); b.title = t; b.dataset.v = v; if (v < 0) b.className = 'none'; else b.style.background = grayCss(v); b.onclick = () => update(it, v); sw.appendChild(b); }
+        row.appendChild(sw); propInputs.push({ it, seg: sw });
+      } else if (it.type === 'buttons') {
+        for (const [t, fn, title] of it.items) { const b = document.createElement('button'); b.textContent = t; if (title) b.title = title; b.onclick = fn; row.appendChild(b); }
+      } else if (it.type === 'note') {
+        row.className = 'hint'; row.textContent = it.text;
+      }
+      sec.appendChild(row);
+    }
+    syncPropValues();
+  }
+  function syncPropValues() {
+    const l = propShown; if (!l || !byId(l.id)) return;
+    for (const p of propInputs) {
+      const v = getK(l, p.it.k);
+      if (p.el && document.activeElement !== p.el) {
+        if (p.check) p.el.checked = !!v;
+        else if (p.el.type === 'range') p.el.value = toSlider(p.it, v);
+        else p.el.value = v;
+      }
+      if (p.num && document.activeElement !== p.num) p.num.value = p.it.pct ? fmt(p.it, v) : (p.it.type === 'num' ? Math.round(v * 10) / 10 : fmt(p.it, v));
+      if (p.seg) for (const b of p.seg.children) b.classList.toggle('on', String(v) === b.dataset.v);
+    }
+  }
+  function setProp(k, v) { const l = L(); if (!l) return; checkpoint(); setK(l, k, v); changed(); renderProps(); }
+  // brush controls, shown while drawing
+  function renderBrush(sec) {
+    const row = (label, ...els) => { const r = document.createElement('div'); r.className = 'row'; const lb = document.createElement('label'); lb.textContent = label; r.append(lb, ...els); sec.appendChild(r); return r; };
+    const mode = document.createElement('span'); mode.className = 'seg';
+    for (const [v, t] of [[false, 'Pen'], [true, 'Eraser']]) { const b = document.createElement('button'); b.textContent = t; b.classList.toggle('on', brush.erase === v); b.onclick = () => { brush.erase = v; saveBrush(); renderProps(); requestRender(); }; mode.appendChild(b); }
+    row('Tool', mode);
+    const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 1000; const it = { log: true, min: 1, max: 200 };
+    const n = document.createElement('input'); n.type = 'number'; n.min = 1; n.max = 200;
+    const sync = () => { r.value = toSlider(it, brush.w); n.value = Math.round(brush.w * 10) / 10; };
+    r.oninput = () => { brush.w = +fromSlider(it, +r.value).toFixed(1); sync(); saveBrush(); requestRender(); };
+    n.onchange = () => { brush.w = num(n.value, 1, 200, brush.w); sync(); saveBrush(); };
+    sync(); row('Size', r, n, Object.assign(document.createElement('span'), { className: 'hint', textContent: 'dots' }));
+    const sw = document.createElement('span'); sw.className = 'swatches';
+    for (const [v, t] of GRAYS) { const b = document.createElement('button'); b.title = t; b.style.background = grayCss(v); b.classList.toggle('on', brush.c === v); b.onclick = () => { brush.c = v; brush.erase = false; saveBrush(); renderProps(); }; sw.appendChild(b); }
+    row('Colour', sw);
+    const pc = document.createElement('input'); pc.type = 'checkbox'; pc.checked = brush.pressure; pc.onchange = () => { brush.pressure = pc.checked; saveBrush(); };
+    row('Pressure', pc, Object.assign(document.createElement('span'), { className: 'hint', textContent: 'with a pen tablet' }));
+    const hint = document.createElement('div'); hint.className = 'hint';
+    hint.textContent = L() && L().type === 'draw' ? 'Strokes are added to the selected drawing. Press Esc or ✎ Draw to finish.' : 'Your first stroke starts a new drawing layer.';
+    sec.appendChild(hint);
+  }
+  function turn(d) { const l = L(); if (!l) return; checkpoint(); l.rot = ((Math.round(l.rot + d) + 540) % 360) - 180; changed(); syncPropValues(); }
+  function toggle(k) { const l = L(); if (!l) return; checkpoint(); l[k] = !l[k]; changed(); }
+  // moves the selection (one layer, or several as a block) to an edge or the middle of the page
+  function alignTo(where) {
+    const ms = selected().filter(m => !m.locked); if (!ms.length) return; checkpoint();
+    const b = unionBox(ms);
+    const dx = where === 'l' ? -b.x0 : where === 'r' ? doc.w - b.x1 : where === 'cx' ? doc.w / 2 - (b.x0 + b.x1) / 2 : 0;
+    const dy = where === 't' ? -b.y0 : where === 'b' ? doc.h - b.y1 : where === 'cy' ? doc.h / 2 - (b.y0 + b.y1) / 2 : 0;
+    for (const m of ms) { m.x += dx; m.y += dy; }
+    changed(); syncPropValues();
+  }
+  function fitImage(how) {
+    const l = L(); if (!l || l.type !== 'image') return; checkpoint();
+    const a = assets.get(l.asset), c = l.crop, iw = a.img.naturalWidth * (1 - c.l - c.r) * (l.sx ?? 1), ih = a.img.naturalHeight * (1 - c.t - c.b) * (l.sy ?? 1);
+    const r = Math.abs(Math.sin(l.rot * RAD)) > 0.7;   // turned sideways: fit the other way round
+    const W = r ? doc.h : doc.w, H = r ? doc.w : doc.h;
+    l.scale = how === 'px' ? 1 : how === 'fit' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+    l.x = doc.w / 2; l.y = doc.h / 2;
+    changed(); syncPropValues();
+  }
+
+  // ---------- font picker ----------
+  const RECENT_KEY = 'poster-pro-recent-fonts';
+  let fontTarget = null, fontObserver = null;
+  let fontLayers = [];   // the text layers a chosen font goes to
+  function openFontPop(btn, layers) {
+    fontTarget = btn; fontLayers = layers;
+    const pop = $('fontPop'), r = btn.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(innerWidth - 350, r.right - 340)) + 'px';
+    pop.style.top = Math.max(8, Math.min(innerHeight - 420, r.bottom + 4)) + 'px';
+    pop.classList.add('on'); $('fontSearch').value = ''; buildFontList(); $('fontSearch').focus();
+  }
+  function closeFontPop() { $('fontPop').classList.remove('on'); fontTarget = null; }
+  function buildFontList() {
+    const list = $('fontList'), q = $('fontSearch').value.trim().toLowerCase(), l = fontLayers[0] || L();
+    list.innerHTML = '';
+    if (fontObserver) fontObserver.disconnect();
+    fontObserver = new IntersectionObserver(ents => {
+      for (const en of ents) if (en.isIntersecting) { const f = regularOf(FAMILIES.get(en.target.dataset.fam)); ensureFace(f); fontObserver.unobserve(en.target); }
+    }, { root: list, rootMargin: '200px' });
+    const sample = l && l.text.trim() ? (l.upper ? l.text.toUpperCase() : l.text).split('\n')[0].slice(0, 24) : '';
+    const add = (fam, sub) => {
+      const f = regularOf(FAMILIES.get(fam)); if (!f) return;
+      const d = document.createElement('div'); d.className = 'f' + (l && l.font === fam ? ' cur' : ''); d.dataset.fam = fam;
+      const s = document.createElement('span'); s.className = 's'; s.textContent = sub && sample ? sample : fam;
+      s.style.fontFamily = f.id === null ? fam : `"pf${f.id}", system-ui`; s.style.fontWeight = f.weight; s.style.fontStyle = f.italic ? 'italic' : 'normal';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = `${fam} · ${FAMILIES.get(fam).length} style${FAMILIES.get(fam).length === 1 ? '' : 's'}`;
+      d.append(s, n);
+      d.onclick = () => { const ts = fontLayers.filter(t => byId(t.id)); if (!ts.length) return closeFontPop(); checkpoint(); for (const t of ts) { t.font = fam; t.fontStyle = regularOf(FAMILIES.get(fam)).style; } store.set(RECENT_KEY, [fam, ...store.get(RECENT_KEY, []).filter(x => x !== fam)].slice(0, 8)); closeFontPop(); changed(); renderProps(); };
+      list.appendChild(d); fontObserver.observe(d);
+    };
+    const fams = [...FAMILIES.keys()].filter(f => !q || f.toLowerCase().includes(q));
+    const recent = store.get(RECENT_KEY, []).filter(f => FAMILIES.has(f) && (!q || f.toLowerCase().includes(q)));
+    if (recent.length && !q) { const g = document.createElement('div'); g.className = 'grp'; g.textContent = 'Recent'; list.appendChild(g); recent.forEach(f => add(f, true)); const g2 = document.createElement('div'); g2.className = 'grp'; g2.textContent = `All fonts (${fams.length})`; list.appendChild(g2); }
+    fams.forEach(f => add(f, true));
+    if (!fams.length) list.innerHTML = '<div class="hint" style="padding:10px">No installed font matches.</div>';
+  }
+  $('fontSearch').oninput = buildFontList;
+  $('fontSearch').onkeydown = e => { if (e.key === 'Escape') closeFontPop(); if (e.key === 'Enter') { const f = $('fontList').querySelector('.f'); if (f) f.click(); } };
+  $('fontRefresh').onclick = async () => { await loadFontList(true); buildFontList(); setStatus(`${FAMILIES.size} font families installed.`, 'ok'); };
+  document.addEventListener('pointerdown', e => { if ($('fontPop').classList.contains('on') && !$('fontPop').contains(e.target) && e.target !== fontTarget) closeFontPop(); });
+
+  // ---------- document controls ----------
+  function syncDocControls() {
+    $('printer').value = doc.printer;
+    const s = $('size'); s.innerHTML = '';
+    for (const e of SIZES[doc.printer]) s.add(new Option(sizeLabel(doc.printer, e), e[0]));
+    s.value = doc.size;
+    $('customWrap').style.display = doc.printer === 'epson' && doc.size === 'custom' ? '' : 'none';
+    $('ratioWrap').style.display = doc.size === 'ratio' ? '' : 'none';
+    $('labelWrap').style.display = doc.printer === 'zebra' && doc.size === 'custom' ? '' : 'none';
+    $('customMm').value = doc.customMm; $('ratioW').value = doc.ratio.w; $('ratioH').value = doc.ratio.h;
+    $('labelW').value = doc.label.w; $('labelL').value = doc.label.l; $('orient').value = doc.orient;
+    $('sheetSize').value = doc.sheet.size; $('sheetFill').value = doc.sheet.fill; $('sheetGap').value = doc.sheet.gap; $('sheetCut').checked = doc.sheet.cut;
+    for (const b of $('bgSeg').children) b.classList.toggle('on', +b.dataset.v === doc.bg);
+    $('epsonOpts').style.display = doc.printer === 'epson' ? '' : 'none';
+    $('zebraOpts').style.display = doc.printer === 'zebra' ? '' : 'none';
+    syncGrid();
+    $('tileCols').value = doc.tiles.cols; $('tileRows').value = doc.tiles.rows; $('tileMarks').checked = doc.tileMarks;
+    $('tileRowsWrap').style.display = doc.printer === 'zebra' || sideways() ? '' : 'none';
+    $('tileCols').closest('.row').style.display = doc.printer === 'zebra' || !sideways() ? '' : 'none';
+    renderMerge();
+    checkPrinter();
+  }
+  // a new size keeps every layer at the same relative place on the page, at its own size
+  function resizeDoc(patch) {
+    checkpoint();
+    const old = { w: doc.w, h: doc.h };
+    Object.assign(doc, patch); applySize();
+    for (const l of doc.layers) { l.x *= doc.w / old.w; l.y *= doc.h / old.h; }
+    syncDocControls(); fit(); changed();
+  }
+  // more pieces make the page bigger; layers stay where they are
+  function setTiles() {
+    checkpoint();
+    doc.tiles = { cols: num($('tileCols').value, 1, 8, 1) | 0, rows: num($('tileRows').value, 1, 8, 1) | 0 };
+    applySize(); syncDocControls(); fit(); changed();
+  }
+  $('tileCols').onchange = setTiles; $('tileRows').onchange = setTiles;
+  $('tileMarks').onchange = () => { checkpoint(); doc.tileMarks = $('tileMarks').checked; autosave(); };
+  $('rulersOn').checked = store.get('poster-pro-rulers', true);
+  $('rulersOn').onchange = () => { store.set('poster-pro-rulers', $('rulersOn').checked); requestRender(); };
+  function syncGrid() {
+    const g = doc.grid;
+    $('gridOn').checked = g.show; $('gridOpts').style.display = g.show ? '' : 'none'; $('gridBtn').classList.toggle('on', g.show);
+    $('gridCols').value = g.cols; $('gridRows').value = g.rows; $('gridMargin').value = g.margin; $('gridGutter').value = g.gutter; $('gridSnap').checked = g.snap;
+  }
+  function setGrid(patch) { Object.assign(doc.grid, patch); syncGrid(); requestRender(); autosave(); }
+  $('gridOn').onchange = () => setGrid({ show: $('gridOn').checked });
+  $('gridBtn').onclick = () => setGrid({ show: !doc.grid.show });
+  $('gridSnap').onchange = () => setGrid({ snap: $('gridSnap').checked });
+  for (const [id, k, lo, hi, int] of [['gridCols', 'cols', 1, 48, 1], ['gridRows', 'rows', 1, 48, 1], ['gridMargin', 'margin', 0, 100], ['gridGutter', 'gutter', 0, 50]])
+    $(id).oninput = () => { if ($(id).value === '') return; const v = num($(id).value, lo, hi, doc.grid[k]); setGrid({ [k]: int ? Math.round(v) : v }); };
+  const tileName = (r, c) => doc.tiles.rows > 1 ? String.fromCharCode(65 + r) + (c + 1) : String(c + 1);
+
+  // ---------- data merge ----------
+  function parseCsv(text) {
+    const first = text.split(/\r?\n/, 1)[0], sep = first.includes('\t') && !first.includes(',') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; continue; }
+      if (ch === '"') q = true;
+      else if (ch === sep) { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; rows.push(row); row = []; }
+      else f += ch;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim()));
+  }
+  $('btnCsv').onclick = () => $('fileCsv').click();
+  $('fileCsv').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    const rows = parseCsv((await f.text()).replace(/^\ufeff/, ''));
+    if (rows.length < 2) return setStatus('That file needs a header row and at least one row of data.', 'error');
+    checkpoint();
+    doc.merge = { headers: rows[0].map(h => h.trim()), rows: rows.slice(1), cur: 0 };
+    renderMerge(); changed();
+    setStatus(`Loaded ${rows.length - 1} rows from ${f.name}.`, 'ok');
+  };
+  $('btnCsvClear').onclick = () => { if (!doc.merge) return; checkpoint(); doc.merge = null; renderMerge(); changed(); };
+  function insertField(h) {
+    const l = L(), tag = `{{${h}}}`;
+    if (!l || (l.type !== 'text' && l.type !== 'code')) { addLayer(newText({ text: tag })); return; }
+    const k = l.type === 'text' ? 'text' : 'data', v = l[k];
+    const pos = lastCaret && lastCaret.id === l.id && lastCaret.k === k ? clamp(lastCaret.pos, 0, v.length) : v.length;
+    checkpoint(); l[k] = v.slice(0, pos) + tag + v.slice(pos); lastCaret = { id: l.id, k, pos: pos + tag.length };
+    renderLayers(); renderProps(); changed();
+  }
+  function setRow(i) { const m = doc.merge; if (!m) return; m.cur = clamp(i, 0, m.rows.length - 1); renderMerge(); changed(); }
+  function renderMerge() {
+    const host = $('mergeBody'), m = doc.merge;
+    $('btnCsvClear').disabled = !m;
+    if (!m) { host.className = 'hint'; host.innerHTML = 'Put <kbd>{{column}}</kbd> in any text, QR code or barcode, then load a CSV to print one poster per row.'; return; }
+    host.className = ''; host.innerHTML = '';
+    const chips = document.createElement('div'); chips.className = 'row';
+    for (const h of m.headers) { const b = document.createElement('button'); b.textContent = `{{${h}}}`; b.title = 'Insert into the selected text or code (or add it as new text)'; b.onclick = () => insertField(h); chips.appendChild(b); }
+    const nav = document.createElement('div'); nav.className = 'row';
+    const prev = document.createElement('button'); prev.textContent = '◀'; prev.onclick = () => setRow(m.cur - 1);
+    const next = document.createElement('button'); next.textContent = '▶'; next.onclick = () => setRow(m.cur + 1);
+    const n = document.createElement('input'); n.type = 'number'; n.min = 1; n.max = m.rows.length; n.value = m.cur + 1; n.onchange = () => setRow(+n.value - 1);
+    const of = document.createElement('span'); of.className = 'hint'; of.textContent = `of ${m.rows.length}`;
+    nav.append(Object.assign(document.createElement('label'), { textContent: 'Showing row' }), prev, n, of, next);
+    const peek = document.createElement('div'); peek.className = 'hint'; peek.textContent = m.rows[m.cur].slice(0, 4).join(' · ');
+    const all = document.createElement('button'); all.className = 'primary'; all.id = 'btnPrintAll'; all.textContent = batch ? 'Stop' : `Print all ${m.rows.length} rows`;
+    all.onclick = () => batch ? (batch.stop = true) : printAllRows();
+    const r = document.createElement('div'); r.className = 'row'; r.appendChild(all);
+    host.append(chips, nav, peek, r);
+  }
+  $('printer').onchange = () => { const p = $('printer').value; resizeDoc({ printer: p, size: SIZES[p][0][0] }); };
+  $('size').onchange = () => resizeDoc({ size: $('size').value });
+  $('customMm').onchange = () => resizeDoc({ customMm: num($('customMm').value, 1, 1750, 300) });
+  $('ratioW').onchange = $('ratioH').onchange = () => resizeDoc({ ratio: { w: num($('ratioW').value, 0.1, 100, 3), h: num($('ratioH').value, 0.1, 100, 2) } });
+  $('labelW').onchange = $('labelL').onchange = () => resizeDoc({ label: { w: num($('labelW').value, 0.75, 4.09, 4), l: num($('labelL').value, 0.5, 6, 6) } });
+  // turning keeps the layout: the page's width and height swap, and every layer goes to the same place on the turned page
+  $('orient').onchange = () => resizeDoc({ orient: $('orient').value });
+  for (const b of $('bgSeg').children) b.onclick = () => { checkpoint(); doc.bg = +b.dataset.v; syncDocControls(); changed(); };
+  for (const b of $('viewSeg').children) b.onclick = () => setView(b.dataset.v);
+  function setView(m) { view.mode = m; for (const b of $('viewSeg').children) b.classList.toggle('on', b.dataset.v === m); store.set('poster-pro-view', m); if (m === 'dots') scheduleDots(); requestRender(); }
+  $('zIn').onclick = () => zoomTo(view.s * 1.25); $('zOut').onclick = () => zoomTo(view.s / 1.25);
+  let showOffPage = store.get('poster-pro-offpage', false);
+  function setOffPage(on) { showOffPage = on; store.set('poster-pro-offpage', on); $('offPage').textContent = 'Off-page: ' + (on ? 'shown' : 'hidden'); $('offPage').classList.toggle('on', on); requestRender(); }
+  $('offPage').onclick = () => setOffPage(!showOffPage);
+  setOffPage(showOffPage);
+  $('zFit').onclick = fit; $('zReal').onclick = () => zoomTo(96 / DPI);
+  $('zoomPct').onchange = () => zoomTo(num($('zoomPct').value, 2, 6400, 100) / 100);
+  $('snapOn').checked = store.get('poster-pro-snap', true);
+  $('snapOn').onchange = () => store.set('poster-pro-snap', $('snapOn').checked);
+
+  function updateInfo() {
+    const mm = v => Math.round(v / 8);
+    $('docInfo').textContent = `${doc.w} × ${doc.h} dots · ${mm(doc.w)} × ${mm(doc.h)} mm` + (inkPct !== null && !dotsStale ? ` · ${inkPct.toFixed(0)}% black` : '');
+    const t = sizeDims(), side = sideways(), n = doc.tiles.cols * doc.tiles.rows, long = doc.printer === 'epson' && t.along > EPSON_MAX;
+    const turned = side ? `, turned sideways (top to the ${doc.orient === 'cw' ? 'right' : 'left'})` : '';
+    let txt = doc.printer === 'epson'
+      ? `Prints ${n > 1 ? n + ' strips, each ' : ''}${t.along} rows (${mm(t.along)} mm) on the roll${turned}${long ? ', as one long strip' : ''}.`
+      : `Prints ${n > 1 ? n + ' labels' : 'a label'}, ${doc.size === 'custom' ? `${doc.label.w} × ${doc.label.l}` : doc.size.replace('x', ' × ')} in${turned}.`;
+    // a wide Epson poster gets (width / height)² times the dots when it lies along the roll
+    const a = doc.tw / doc.th;
+    if (doc.printer === 'epson' && !side && a > 1.05) txt += ` Turned sideways it would get ${(a * a).toFixed(1)}× the dots (${Math.round(EPSON_W * a)} × ${EPSON_W} instead of ${EPSON_W} × ${Math.round(EPSON_W / a)}).`;
+    if (doc.printer === 'epson' && side && a > 1.05) txt += ` That is ${(a * a).toFixed(1)}× the dots it would get upright.`;
+    $('prInfo').textContent = txt + (doc.merge ? ' One per CSV row with “Print all”.' : '');
+    updateSheetInfo();
+  }
+
+  // ---------- printing ----------
+  const darkness = mountDarkness($('darknessHost'));
+  const linkPair = (a, b, key, d) => { const v = store.get(key, d); $(a).value = $(b).value = v; $(a).oninput = () => { $(b).value = $(a).value; store.set(key, +$(a).value); }; $(b).onchange = () => { $(a).value = $(b).value; store.set(key, +$(b).value); }; };
+  linkPair('zCopies', 'zCopiesN', 'poster-pro-zcopies', 1);
+  linkPair('zDark', 'zDarkN', 'poster-pro-zdark', 28);
+  $('zSpeed').value = String(store.get('poster-pro-zspeed', 2));
+  $('zSpeed').onchange = () => store.set('poster-pro-zspeed', +$('zSpeed').value);
+  $('zFill').value = store.get('poster-pro-zfill', 'none');
+  $('zFill').onchange = () => { store.set('poster-pro-zfill', $('zFill').value); scheduleDots(); requestRender(); };
+
+  let statusTimer = 0;
+  async function checkPrinter() {
+    clearTimeout(statusTimer);
+    const chip = $('prChip');
+    try {
+      const st = (await (await fetch('/api/status')).json())[doc.printer];
+      chip.textContent = st.ready ? (doc.printer === 'epson' ? 'Epson ready' : 'Zebra ready') : st.message;
+      chip.dataset.kind = st.ready ? 'ok' : 'warn';
+    } catch {
+      chip.textContent = 'Print server not running (start it with run.sh)'; chip.dataset.kind = 'warn';
+    }
+    statusTimer = setTimeout(checkPrinter, 15000);
+  }
+  async function waitFonts() { for (let i = 0; i < 50 && !fontsReady(); i++) await new Promise(r => setTimeout(r, 100)); }
+  async function ready() { await ensureSymbols(); await waitFonts(); }
+  // one piece of a tiled sheet, optionally with its name in the bottom-right corner
+  function cutTile(p, r, c) {
+    const tw = doc.tw, th = doc.th, bits = new Uint8Array(tw * th);
+    for (let y = 0; y < th; y++) bits.set(p.bits.subarray((r * th + y) * p.w + c * tw, (r * th + y) * p.w + c * tw + tw), y * tw);
+    if (doc.tileMarks && (doc.tiles.cols > 1 || doc.tiles.rows > 1)) {
+      const name = tileName(r, c), k = document.createElement('canvas'), g = k.getContext('2d');
+      g.font = 'bold 18px sans-serif'; const w = Math.ceil(g.measureText(name).width) + 8; k.width = w; k.height = 24;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, 24); g.fillStyle = '#000'; g.font = 'bold 18px sans-serif'; g.textBaseline = 'middle'; g.fillText(name, 4, 13);
+      const d = g.getImageData(0, 0, w, 24).data, x0 = tw - w - 6, y0 = th - 30;
+      for (let y = 0; y < 24; y++) for (let x = 0; x < w; x++) if (x0 + x >= 0 && y0 + y >= 0) bits[(y0 + y) * tw + x0 + x] = d[(y * w + x) * 4] < 128 ? 1 : 0;
+    }
+    return { w: tw, h: th, bits };
+  }
+  // ---------- several small pieces on one bigger Zebra label ----------
+  const sheetOn = () => doc.printer === 'zebra' && doc.sheet.size !== 'none';
+  function sheetDims() { const [w, l] = doc.sheet.size.split('x').map(Number); return { w: Math.round(w * DPI) >> 3 << 3, h: Math.floor(l * DPI) }; }
+  // pieces as printed (pw × ph dots) in a centred grid -> { cols, rows, n, x0, y0, gap }
+  function sheetLayout(pw, ph) {
+    const S = sheetDims(), gap = Math.round(doc.sheet.gap * 8);
+    const cols = Math.max(0, Math.floor((S.w + gap) / (pw + gap))), rows = Math.max(0, Math.floor((S.h + gap) / (ph + gap)));
+    return { S, cols, rows, n: cols * rows, gap, x0: Math.floor((S.w - (cols * (pw + gap) - gap)) / 2), y0: Math.floor((S.h - (rows * (ph + gap) - gap)) / 2) };
+  }
+  // the size of one piece as it goes through the printer
+  const pieceDims = () => sideways() ? { w: doc.th, h: doc.tw } : { w: doc.tw, h: doc.th };
+  function packSheet(list) {
+    const p0 = list[0], lay = sheetLayout(p0.w, p0.h), { S, gap } = lay, bits = new Uint8Array(S.w * S.h);
+    list.slice(0, lay.n).forEach((p, i) => {
+      const x = lay.x0 + (i % lay.cols) * (p.w + gap), y = lay.y0 + Math.floor(i / lay.cols) * (p.h + gap);
+      for (let r = 0; r < p.h; r++) bits.set(p.bits.subarray(r * p.w, (r + 1) * p.w), (y + r) * S.w + x);
+    });
+    if (doc.sheet.cut && lay.n > 1) {   // dotted lines halfway across each gap (on the seam when there is no gap)
+      const vx = c => lay.x0 + c * (p0.w + gap) - Math.ceil(gap / 2) - (gap ? 0 : 1), hy = r => lay.y0 + r * (p0.h + gap) - Math.ceil(gap / 2) - (gap ? 0 : 1);
+      for (let c = 1; c < lay.cols; c++) { const x = vx(c); for (let y = 0; y < S.h; y += 6) for (let k = 0; k < 2 && y + k < S.h; k++) bits[(y + k) * S.w + x] = 1; }
+      for (let r = 1; r < lay.rows; r++) { const y = hy(r); for (let x = 0; x < S.w; x += 6) for (let k = 0; k < 2 && x + k < S.w; k++) bits[y * S.w + x + k] = 1; }
+    }
+    return { w: S.w, h: S.h, bits };
+  }
+  // Zebra-friendly fill: the inside of large solid black areas gets a fine pattern (an ordered spread of white dots), so a head that
+  // prints big flat blacks unevenly shows streaks less. "Inside" = every dot within 4 dots (a 9 × 9 square) is black, so thin text,
+  // lines and the outer 4 dots of any shape stay solid. Works on the dots in place.
+  const ZFILL = { light: 0.125, medium: 0.25, strong: 0.5 };
+  function zebraFill(p) {
+    const frac = ZFILL[$('zFill').value];
+    if (doc.printer !== 'zebra' || !frac) return p;
+    const { w, h, bits } = p, r = 4, win = 2 * r + 1;
+    if (w * h > 2e7) return p;
+    const full = new Uint8Array(w * h);   // 1 where the whole 9-dot row window is black
+    for (let y = 0; y < h; y++) {
+      const o = y * w; let c = 0;
+      for (let x = 0; x < r; x++) c += bits[o + x];
+      for (let x = 0; x < w; x++) { if (x + r < w) c += bits[o + x + r]; if (x - r - 1 >= 0) c -= bits[o + x - r - 1]; full[o + x] = c === win ? 1 : 0; }
+    }
+    const inside = new Uint8Array(w * h);   // ... and the same all the way down the 9 rows
+    for (let x = 0; x < w; x++) {
+      let c = 0;
+      for (let y = 0; y < r; y++) c += full[y * w + x];
+      for (let y = 0; y < h; y++) { if (y + r < h) c += full[(y + r) * w + x]; if (y - r - 1 >= 0) c -= full[(y - r - 1) * w + x]; inside[y * w + x] = c === win ? 1 : 0; }
+    }
+    const cut = frac * 64;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside[y * w + x] && BAYER8[y & 7][x & 7] < cut) bits[y * w + x] = 0;
+    return p;
+  }
+  // the poster's pieces (tiles), each turned the way it goes through the printer
+  function printedPieces(p) {
+    const out = [], n = doc.tiles.cols * doc.tiles.rows;
+    for (let r = 0; r < doc.tiles.rows; r++) for (let c = 0; c < doc.tiles.cols; c++) {
+      const t = zebraFill(n > 1 ? cutTile(p, r, c) : p);
+      out.push(Object.assign(sideways() ? rotateBits(t, doc.orient) : t, { name: tileName(r, c) }));
+    }
+    return out;
+  }
+  function updateSheetInfo() {
+    $('sheetOpts').style.display = sheetOn() ? '' : 'none';
+    if (!sheetOn()) return '';
+    const d = pieceDims(), lay = sheetLayout(d.w, d.h), name = doc.sheet.size.replace('x', ' × ') + ' in';
+    const msg = lay.n ? `${lay.n} per ${name} label (${lay.cols} across × ${lay.rows} down).` : `This design is too big for one ${name} label.`;
+    $('sheetInfo').textContent = msg + (lay.n === 1 ? ' Only one fits, so a smaller design (or turning it sideways) would help.' : '');
+    return ' ' + msg;
+  }
+  for (const [id, k, conv] of [['sheetSize', 'size', String], ['sheetFill', 'fill', String], ['sheetGap', 'gap', v => num(v, 0, 20, 0)]])
+    $(id).onchange = () => { checkpoint(); doc.sheet[k] = conv($(id).value); updateInfo(); autosave(); };
+  $('sheetCut').onchange = () => { checkpoint(); doc.sheet.cut = $('sheetCut').checked; autosave(); };
+
+  async function sendPiece(p) {
+    const body = { printer: doc.printer };
+    if (doc.printer === 'epson') Object.assign(body, { speed: darkness.get().speed, long: p.h > EPSON_MAX });
+    else Object.assign(body, { copies: +$('zCopies').value, darkness: +$('zDark').value, speed: +$('zSpeed').value });
+    Object.assign(body, { width: p.w, height: p.h, data: packBits(p) });
+    const r = await fetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    return j;
+  }
+  // Print the poster for each of `rows` (CSV row numbers, or [null] for the poster as it is), piece by piece. On a sheet, each
+  // piece fills a label with copies, or ('next') pieces and rows share labels in order. -> { labels sent, rows done }
+  async function runPrint(rows) {
+    const sh = sheetOn(), queue = [];
+    let sent = 0, done = 0;
+    const send = async (p, what) => { setStatus(what); await sendPiece(p); sent++; };
+    const flush = async () => { if (queue.length) { const n = queue.length; await send(packSheet(queue.splice(0)), `Sending label ${sent + 1} (${n} on one label)…`); } };
+    for (const row of rows) {
+      if (batch && batch.stop) break;
+      if (row !== null) { doc.merge.cur = row; changed(false); }
+      await ready();
+      const pre = row !== null ? `Row ${row + 1} of ${doc.merge.rows.length}: ` : '';
+      const pieces = printedPieces(buildPrint()), lay = sh ? sheetLayout(pieces[0].w, pieces[0].h) : null;
+      if (sh && !lay.n) throw new Error(`the design is bigger than a ${doc.sheet.size.replace('x', ' × ')} in label`);
+      for (const pc of pieces) {
+        if (batch && batch.stop) break;
+        if (!sh) await send(pc, pre + (pieces.length > 1 ? `Sending piece ${pc.name} of ${pieces.length}…` : 'Sending…'));
+        else if (doc.sheet.fill === 'same') await send(packSheet(Array(lay.n).fill(pc)), pre + `Sending ${lay.n} copies on one label…`);
+        else { queue.push(pc); if (queue.length === lay.n) await flush(); }
+      }
+      done++;
+    }
+    await flush();   // a part-filled last label
+    return { sent, done };
+  }
+  let batch = null;
+  $('btnPrint').onclick = async () => {
+    const btn = $('btnPrint'); btn.disabled = true; setStatus('Preparing the dots…');
+    try { const r = await runPrint([null]); setStatus(r.sent > 1 ? `Sent ${r.sent} labels.` : 'Sent to the printer.', 'ok'); }
+    catch (e) { setStatus('Print failed: ' + e.message, 'error'); }
+    btn.disabled = false; checkPrinter();
+  };
+  async function printAllRows() {
+    const m = doc.merge; if (!m) return;
+    const start = m.cur; batch = { stop: false }; renderMerge(); $('btnPrint').disabled = true;
+    try {
+      const r = await runPrint(m.rows.map((_, i) => i));
+      setStatus((batch.stop ? `Stopped after ${r.done} of ${m.rows.length} rows` : `Sent all ${m.rows.length} rows`) + ` (${r.sent} print${r.sent === 1 ? '' : 's'}).`, 'ok');
+    } catch (e) { setStatus(`Print failed: ${e.message}`, 'error'); }
+    m.cur = start; batch = null; $('btnPrint').disabled = false; renderMerge(); changed(false); checkPrinter();
+  }
+  $('btnPreview').onclick = async () => {
+    await ready();
+    let p = buildPrint();
+    if (sheetOn()) {   // the label as it will come out: the design turned for the printer, repeated across the sheet
+      const pieces = printedPieces(p), lay = sheetLayout(pieces[0].w, pieces[0].h);
+      if (lay.n) p = packSheet(doc.sheet.fill === 'same' ? Array(lay.n).fill(pieces[0]) : Array.from({ length: lay.n }, (_, i) => pieces[i % pieces.length]));
+    } else p = zebraFill(p);
+    const pv = $('pv');
+    bitsToCanvas(p, pv);
+    const k = Math.max(1, Math.floor(Math.min((innerWidth - 48) / p.w, (innerHeight - 48) / p.h)));
+    pv.style.width = p.w * k + 'px';
+    $('previewWrap').classList.add('on');
+  };
+  $('previewWrap').onclick = () => $('previewWrap').classList.remove('on');
+
+  // ---------- keyboard ----------
+  window.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+    if (mod && k === 's') { e.preventDefault(); $('btnSave').click(); return; }
+    if (mod && k === 'o') { e.preventDefault(); $('btnOpen').click(); return; }
+    if (mod && k === 'p') { e.preventDefault(); $('btnPrint').click(); return; }
+    if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+    if (mod && k === '0') { e.preventDefault(); fit(); return; }
+    if (mod && k === '1') { e.preventDefault(); zoomTo(1); return; }
+    if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
+    if (mod && k === 'a') { e.preventDefault(); selectIds(doc.layers.filter(l => l.visible && !l.locked).map(l => l.id)); return; }
+    if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }
+    if (mod && k === 'e') { e.preventDefault(); mergeSel(); return; }
+    if (mod && e.key === ']') { e.preventDefault(); move(e.shiftKey ? 'top' : 1); return; }
+    if (mod && e.key === '[') { e.preventDefault(); move(e.shiftKey ? 'bottom' : -1); return; }
+    if (e.key === ' ' && !spaceDown) { spaceDown = true; cv.classList.add('grab'); e.preventDefault(); return; }
+    if (e.key === '+' || e.key === '=') { zoomTo(view.s * 1.25); return; }
+    if (e.key === '-') { zoomTo(view.s / 1.25); return; }
+    if (e.key === 'Escape') { if ($('previewWrap').classList.contains('on')) $('previewWrap').classList.remove('on'); else if (drawMode) setDrawMode(false); else select(null); return; }
+    if (!mod && k === 't') { $('addText').click(); return; }
+    if (!mod && k === 'h') { setOffPage(!showOffPage); return; }
+    if (!mod && k === 'g') { setGrid({ show: !doc.grid.show }); return; }
+    if (!mod && k === 'b') { setDrawMode(!drawMode || brush.erase); if (brush.erase) { brush.erase = false; saveBrush(); renderProps(); } return; }
+    if (!mod && k === 'e') { brush.erase = !brush.erase || !drawMode; saveBrush(); if (!drawMode) setDrawMode(true); else renderProps(); requestRender(); return; }
+    if (drawMode && !mod && (e.key === '[' || e.key === ']')) { brush.w = clamp(brush.w * (e.key === ']' ? 1.25 : 0.8), 1, 200); saveBrush(); renderProps(); requestRender(); return; }
+    if (!selSet.size) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); return; }
+    const step = e.shiftKey ? 10 : 1, arrows = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const ms = selected().filter(m => !m.locked);
+    if (arrows[e.key] && ms.length) { e.preventDefault(); checkpoint('nudge' + [...selSet].join()); for (const m of ms) { m.x += arrows[e.key][0]; m.y += arrows[e.key][1]; } changed(); syncPropValues(); }
+  });
+  window.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('grab'); } });
+  window.addEventListener('blur', () => { spaceDown = false; cv.classList.remove('grab'); });
+
+  // ---------- start ----------
+  applyTheme();
+  new ResizeObserver(resizeStage).observe($('stageWrap'));
+  (async () => {
+    await loadFontList();
+    const saved = await idb.get('autosave');
+    let restored = false;
+    if (saved) { try { await loadProject(saved); restored = true; } catch { restored = false; } }
+    if (!restored) {
+      applySize();
+      doc.layers.push(newText({ text: 'POSTER\nMAKER PRO', y: doc.h * 0.4, size: 92, box: 0, fill: 255, pad: 12 }));
+      doc.layers.push(newText({ text: 'drop images · add layers · any font', y: doc.h * 0.62, size: 20, font: FAMILIES.has('DejaVu Sans Mono') ? 'DejaVu Sans Mono' : defaultFamily() }));
+    }
+    syncDocControls(); renderLayers(); renderProps(); setView(store.get('poster-pro-view', 'design'));
+    resizeStage(); fit(); changed(false);
+    setStatus(restored ? 'Picked up where you left off.' : `Ready · ${FAMILIES.size} font families installed.`);
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Printer v2</title>
+  <style>
+    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    header a { color: var(--muted); text-decoration: none; margin-right: 6px; }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    select, button, input[type=number], input[type=text], textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+    textarea { width: 100%; resize: vertical; }
+    button { cursor: pointer; padding: 7px 14px; }
+    button:hover:not(:disabled) { border-color: #999; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.stale { background: #b3591e; color: #fff; border-color: #b3591e; }
+    button:disabled, select:disabled, input:disabled { opacity: .5; cursor: default; }
+    .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+    .chip[data-kind="ok"] { color: var(--ok); border-color: var(--ok); }
+    .chip[data-kind="warn"] { color: var(--warn); border-color: var(--warn); }
+    #status { color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--ok); }
+    #status[data-kind="error"] { color: var(--warn); }
+    .spacer { flex: 1; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 410px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
+    @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 14px; position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow: auto; padding-right: 4px; }
+    @media (max-width: 820px) { .panel { position: static; max-height: none; } }
+    .panel[inert] { opacity: .6; }
+    fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
+    legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+    legend label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+    .row label { display: flex; gap: 6px; align-items: center; }
+    .row.rng { flex-wrap: nowrap; }
+    .row.rng > label { width: 92px; flex: none; color: var(--muted); font-size: 13px; }
+    .row.rng input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
+    .row.rng select { flex: 1; min-width: 0; }
+    input[type=number] { width: 84px; }
+    .val { color: var(--muted); font-size: 13px; min-width: 3.4em; text-align: right; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+    .stats { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .stats b { color: var(--ink); }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .presets button { padding: 3px 10px; font-size: 13px; }
+    #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; position: sticky; top: 56px; z-index: 1; background: var(--bg); padding: 4px 8px; border-radius: 8px; }
+    #stageBar b { color: var(--ink); }
+    #strip { width: 576px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); line-height: 0; }
+    #strip .slot { width: 100%; background: #fff; }
+    #strip canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    #drop { width: 100%; max-width: 560px; border: 2px dashed var(--line); border-radius: 12px; padding: 70px 20px; text-align: center; color: var(--muted); cursor: pointer; }
+    #drop.over { border-color: var(--ink); color: var(--ink); }
+    #strip .slot { cursor: pointer; position: relative; }
+    #strip .slot.sel { outline: 4px solid #b3591e; outline-offset: -4px; z-index: 1; }
+    #strip.stale .slot:not(.sel) { opacity: .55; }
+    #fsPrev { position: sticky; top: 0; z-index: 3; box-shadow: 0 4px 10px -6px rgba(0,0,0,.35); }
+    #fsPrev.min #pvBox, #fsPrev.min #pvEdit, #fsPrev.min .pvHint { display: none; }
+    #fsPrev.min .row { margin-top: 0; }
+    #pvBox { background: #fff; line-height: 0; max-height: 28vh; overflow: auto; border: 1px solid var(--line); text-align: center; }
+    #pvBox canvas { width: 100%; max-width: 576px; image-rendering: pixelated; }
+    #pvLabel { flex: 1; text-align: center; margin: 0 !important; }
+    #pvEdit[inert], #capBulk[inert] { opacity: .5; }
+    #vid { position: fixed; left: -9999px; top: 0; width: 320px; height: 180px; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">&larr; versions</a><a href="../video-printer/" title="The first version">v1</a>
+    <h1>Video Printer <small style="font-weight:400;color:var(--muted)">v2</small></h1>
+    <button id="btnPrint" class="primary" disabled>Print strip</button>
+    <button id="btnPng" disabled title="Save the strip as PNG, exactly as it would print">Download PNG</button>
+    <button id="btnZip" disabled title="Save every frame as its own PNG, in one zip file">Download frames (zip)</button>
+    <button id="btnStop" hidden>Stop</button>
+    <button id="btnLoad">Load video…</button>
+    <input type="file" id="file" accept="video/*" hidden>
+    <button id="btnSave" disabled title="Save the finished strip and settings to a file you can reopen later and print again">Save…</button>
+    <button id="btnOpen" title="Open a file saved from this page">Open saved…</button>
+    <input type="file" id="fileProj" accept=".json,application/json" hidden>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="prChip" class="chip">Checking printer…</span>
+  </header>
+
+  <div class="wrap">
+    <div class="panel" id="panel">
+      <fieldset id="fsPrev" hidden>
+        <legend>Preview frame <button id="pvMin" type="button" title="Shrink or expand the preview" style="padding:1px 8px;font-size:12px;margin-left:6px">Minimize</button></legend>
+        <div id="pvBox"></div>
+        <div class="row"><button id="pvPrev" type="button" title="Previous frame">&#9664;</button><span id="pvLabel" class="hint"></span><button id="pvNext" type="button" title="Next frame">&#9654;</button></div>
+        <div id="pvEdit">
+          <div class="row"><textarea id="capText" rows="2" placeholder="Caption for this frame (optional)"></textarea></div>
+          <div class="row"><label><input type="checkbox" id="pvOnly" checked> Edit this frame only (fast preview)</label></div>
+          <div class="row"><button id="btnApply" type="button" disabled>Apply to all frames</button><span id="applyNote" class="hint" style="margin:0"></span></div>
+        </div>
+        <div class="hint pvHint">Click any frame in the strip to preview it here. With “this frame only” on, picture and layout changes show on this frame at once and the others catch up when you press Apply.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Video</legend>
+        <div id="vinfo" class="stats" style="margin-top:0">No video loaded yet. Drop one on the page or press “Load video…”.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Frames to pull</legend>
+        <div class="row">
+          <label>Frames per second <input type="number" id="fps" data-g="x" min="0.05" max="30" step="0.05" value="1"></label>
+        </div>
+        <div class="presets" id="fpsPresets"></div>
+        <div class="row">
+          <label>From <input type="number" id="start" data-g="x" min="0" step="0.1" value="0"> s</label>
+          <label>to <input type="number" id="end" data-g="x" min="0" step="0.1" value="0"> s</label>
+        </div>
+        <div class="row">
+          <label>Most frames <input type="number" id="maxFrames" data-g="x" min="1" max="2000" step="1" value="120"></label>
+          <label><input type="checkbox" id="reverse" data-g="t"> Last frame first</label>
+        </div>
+        <div class="row"><button id="btnExtract" disabled>Pull frames</button><span id="xstat" class="hint" style="margin:0"></span></div>
+        <div class="stats" id="fstats"></div>
+        <div class="hint">Frames are cut from the video in your browser when you press “Pull frames” (it runs once when a video loads). Each is kept at full quality so you can change the look below without pulling again.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Picture</legend>
+        <div class="row rng"><label>Width</label><input type="range" id="size" data-g="f" min="20" max="100" value="100"><span class="val" id="sizeV"></span></div>
+        <div class="row rng"><label>Crop to</label>
+          <select id="aspect" data-g="f">
+            <option value="orig">Original shape</option>
+            <option value="1">Square 1:1</option>
+            <option value="1.3333">4:3</option>
+            <option value="1.5">3:2</option>
+            <option value="1.7778">16:9</option>
+            <option value="2.3333">Cinema 21:9</option>
+          </select></div>
+        <div class="row rng"><label>Auto levels</label>
+          <select id="levels" data-g="f">
+            <option value="global">Whole video (no flicker)</option>
+            <option value="frame">Each frame on its own</option>
+            <option value="off">Off</option>
+          </select></div>
+        <div class="row rng"><label>Brightness</label><input type="range" id="bright" data-g="f" min="-100" max="100" value="0"><span class="val" id="brightV"></span></div>
+        <div class="row rng"><label>Contrast</label><input type="range" id="contrast" data-g="f" min="-100" max="100" value="0"><span class="val" id="contrastV"></span></div>
+        <div class="row rng"><label>Midtones</label><input type="range" id="mid" data-g="f" min="0.4" max="1.5" step="0.01" value="0.85"><span class="val" id="midV"></span></div>
+        <div class="row rng"><label>Dither</label><select id="dither" data-g="f"></select></div>
+        <div class="hint">Midtones below 1 lighten the greys; the thermal head spreads its dots so mid-greys print darker than they look on screen.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Strip layout</legend>
+        <div class="row rng"><label>Between frames</label><input type="range" id="gap" data-g="f" min="0" max="80" value="16"><span class="val" id="gapV"></span></div>
+        <div class="row rng"><label>Separator</label>
+          <select id="sep" data-g="f">
+            <option value="none">None</option>
+            <option value="line">Thin line</option>
+            <option value="dash">Dashed line</option>
+            <option value="film">Film strip (sprocket holes)</option>
+          </select></div>
+        <div class="row rng"><label>Time / number</label>
+          <select id="label" data-g="f">
+            <option value="none">None</option>
+            <option value="time">Time (0:07)</option>
+            <option value="num">Frame number</option>
+            <option value="both">Both</option>
+          </select></div>
+        <div class="row rng"><label>Label size</label><input type="range" id="labelSize" data-g="f" min="12" max="36" value="18"><span class="val" id="labelSizeV"></span></div>
+        <div class="row">
+          <label><input type="checkbox" id="noCuts" data-g="p"> Print in full: no cuts, only at the very end</label>
+        </div>
+        <div class="row">
+          <label>Cut into parts every <input type="number" id="partMm" data-g="p" min="0" max="1600" step="50" value="0"> mm</label>
+        </div>
+        <div class="hint">With “Print in full” the whole strip comes out as one piece of paper however long it is (it is sent in chunks of about 1.7 m that follow on without a cut or feed, and is cut once after the last frame). Otherwise 0 mm prints up to 1.7 m as one strip and splits longer ones into cut parts; parts are cut between frames, so you can change rolls or tear them off.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Frame captions</legend>
+        <div class="hint" style="margin-top:0">Type a caption for the selected frame in the preview above, or fill many at once below. Use {n} for the frame number and {time} for its time.</div>
+        <div class="row rng"><label>Font</label><select id="capFont" data-g="f"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select></div>
+        <div class="row rng"><label>Size</label><input type="range" id="capSize" data-g="f" min="12" max="48" value="22"><span class="val" id="capSizeV"></span></div>
+        <div class="row"><label><input type="checkbox" id="capBold" data-g="f"> Bold</label>
+          <label><select id="capAlign" data-g="f"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select></label></div>
+        <div id="capBulk">
+          <div class="row"><textarea id="capList" rows="4" placeholder="One caption per line, in frame order. A single line goes on every frame, e.g. Frame {n} at {time}"></textarea></div>
+          <div class="row"><button id="btnCapFill" type="button">Fill frames from list</button><button id="btnCapClear" type="button">Clear all captions</button></div>
+        </div>
+      </fieldset>
+
+      <fieldset id="fsT"></fieldset>
+      <fieldset id="fsE"></fieldset>
+
+      <fieldset>
+        <legend>Printer</legend>
+        <div id="darkness"></div>
+      </fieldset>
+    </div>
+
+    <div id="stage">
+      <div id="drop">Drop a video here<br><small>or press “Load video…” &middot; mp4, webm, mov your browser can play</small></div>
+      <div id="stageBar" hidden></div>
+      <div id="strip" hidden></div>
+    </div>
+  </div>
+
+  <video id="vid" muted playsinline preload="auto"></video>
+
+<script src="../illustrated-printer/dither.js"></script>
+<script src="../shared/darkness.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DOTS = 576, BPR = 72, BAND = 40, RAW_W = 1152, MAX_JOB_ROWS = 13900, PNG_MAX_ROWS = 30000, LONG_ROWS = 2400, FONTS = {
+    sans: 'system-ui, "Helvetica Neue", Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, Menlo, Consolas, monospace' };
+  const vid = $('vid');
+  const S = { name: '', dur: 0, vw: 0, vh: 0, url: null, raw: [], hist: null, step: 1, frames: [], head: null, tail: null, renderId: 0, stale: false, rendering: false, sel: -1, dirty: false, pvSel: -2, locked: false, els: new Map() };
+  let busy = false, stop = false;
+
+  for (const [k, v] of Object.entries(DITHERS)) $('dither').add(new Option(v, k));
+  $('dither').value = 'atkinson';
+  const darkness = mountDarkness($('darkness'));
+
+  function setStatus(msg, kind) { const s = $('status'); s.textContent = msg || ''; if (kind) s.dataset.kind = kind; else delete s.dataset.kind; }
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+
+  // ---------- title / end note fields ----------
+  function textFields(p, title, text, sub, size, ruleLabel) {
+    $(p === 't' ? 'fsT' : 'fsE').innerHTML = `
+      <legend><label><input type="checkbox" id="${p}On" data-g="t"> ${title}</label></legend>
+      <div class="row" style="margin-top:0"><textarea id="${p}Text" data-g="t" rows="2" placeholder="Main text">${text}</textarea></div>
+      <div class="row"><textarea id="${p}Sub" data-g="t" rows="2" placeholder="Smaller text underneath (optional)">${sub}</textarea></div>
+      <div class="row"><label><input type="checkbox" id="${p}Info" data-g="t"> Add a line with the video’s name, length and frames</label></div>
+      <div class="row">
+        <label>Size <input type="number" id="${p}Size" data-g="t" min="14" max="140" value="${size}"></label>
+        <label><select id="${p}Font" data-g="t"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+        <label><input type="checkbox" id="${p}Bold" data-g="t" checked> Bold</label>
+      </div>
+      <div class="row">
+        <label><select id="${p}Align" data-g="t"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select></label>
+        <label>Space <input type="number" id="${p}Pad" data-g="t" min="0" max="200" value="24"> dots</label>
+        <label><input type="checkbox" id="${p}Rule" data-g="t" checked> ${ruleLabel}</label>
+      </div>`;
+  }
+  textFields('t', 'Title at the start', '', '', 56, 'Rule underneath');
+  textFields('e', 'End note', 'The end', '', 40, 'Rule above');
+  $('tFont').value = 'serif';
+
+  // ---------- settings ----------
+  function cfg() {
+    return {
+      size: num('size', 100), aspect: $('aspect').value, levels: $('levels').value, bright: num('bright', 0), contrast: num('contrast', 0),
+      mid: num('mid', 0.85), dither: $('dither').value, gap: Math.round(num('gap', 16)), sep: $('sep').value, label: $('label').value,
+      labelSize: Math.round(num('labelSize', 18)), capFont: $('capFont').value, capSize: Math.round(num('capSize', 22)), capBold: $('capBold').checked, capAlign: $('capAlign').value, reverse: $('reverse').checked, partMm: Math.max(0, num('partMm', 0)),
+    };
+  }
+  function showVals() {
+    $('sizeV').textContent = $('size').value + '%'; $('brightV').textContent = $('bright').value; $('contrastV').textContent = $('contrast').value;
+    $('midV').textContent = (+$('mid').value).toFixed(2); $('gapV').textContent = $('gap').value + ' dots'; $('labelSizeV').textContent = $('labelSize').value; $('capSizeV').textContent = $('capSize').value;
+  }
+  const FPS_PRESETS = [[0.1, '1 per 10 s'], [0.5, '1 per 2 s'], [1, '1 / s'], [2, '2 / s'], [5, '5 / s'], [10, '10 / s'], [24, '24 / s']];
+  for (const [v, label] of FPS_PRESETS) {
+    const b = document.createElement('button'); b.textContent = label; b.type = 'button';
+    b.onclick = () => { $('fps').value = v; markStale(); };
+    $('fpsPresets').appendChild(b);
+  }
+
+  // Extraction settings changed: wait for the button. Look settings: re-render the frames already pulled.
+  let timer = null, want = 0;                                      // want: 1 = frames, 2 = text blocks
+  function schedule(kind) { want |= kind; clearTimeout(timer); timer = setTimeout(run, 250); }
+  function markStale() { S.stale = true; $('btnExtract').classList.add('stale'); updateStats(); }
+  $('panel').addEventListener('input', (e) => {
+    showVals();
+    const g = e.target.dataset && e.target.dataset.g;
+    if (g === 'x') markStale();
+    else if (g === 'f') { if ($('pvOnly').checked && S.raw.length && S.frames.length > 1) { S.dirty = true; schedule(4); updateButtons(); } else schedule(1); }
+    else if (g === 't') schedule(2);
+    else if (g === 'p') { $('partMm').disabled = $('noCuts').checked; updateStats(); }
+  });
+  darkness.onChange(() => updateStats());
+  showVals();
+
+  // ---------- video loading ----------
+  function fmtDur(t) { const m = Math.floor(t / 60), s = Math.round(t - m * 60); return s === 60 ? (m + 1) + ':00' : m + ':' + String(s).padStart(2, '0'); }
+  function fmtT(t, step) {
+    const dec = step >= 1 - 1e-9 && Math.abs(step - Math.round(step)) < 1e-9 ? 0 : step >= 0.1 ? 1 : 2, k = 10 ** dec;
+    t = Math.round(t * k) / k;
+    const m = Math.floor(t / 60), s = t - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(dec);
+  }
+
+  function loadFile(f) {
+    if (!f || !f.type.startsWith('video/')) { setStatus('That is not a video file.', 'error'); return; }
+    if (S.url) URL.revokeObjectURL(S.url);
+    S.url = URL.createObjectURL(f);
+    S.name = f.name.replace(/\.[^.]+$/, '');
+    setStatus('Opening video…');
+    vid.onerror = () => setStatus('Your browser can’t play this video (try an mp4 with H.264, or a webm).', 'error');
+    vid.onloadedmetadata = async () => {
+      if (vid.duration === Infinity) {                       // some webm files carry no length: seek far past the end to learn it
+        await new Promise((res) => { vid.addEventListener('durationchange', function f() { if (Number.isFinite(vid.duration)) { vid.removeEventListener('durationchange', f); res(); } }); vid.currentTime = 1e7; setTimeout(res, 8000); });
+        vid.currentTime = 0;
+      }
+      if (!Number.isFinite(vid.duration) || !vid.videoWidth) { setStatus('Could not read the video’s length.', 'error'); return; }
+      S.dur = vid.duration; S.vw = vid.videoWidth; S.vh = vid.videoHeight;
+      $('start').value = 0; $('end').value = S.dur.toFixed(2);
+      $('start').max = $('end').max = S.dur.toFixed(2);
+      $('vinfo').innerHTML = `<b>${S.name.replace(/</g, '&lt;')}</b><br>${S.vw} × ${S.vh} · ${fmtDur(S.dur)} (${S.dur.toFixed(1)} s)`;
+      if (!$('tText').value.trim()) $('tText').value = S.name.replace(/[_-]+/g, ' ');
+      if (S.locked) setLocked(false);
+      $('drop').hidden = true; $('btnExtract').disabled = false;
+      setStatus('');
+      extract();
+    };
+    vid.src = S.url;
+  }
+  $('btnLoad').onclick = () => $('file').click();
+  $('drop').onclick = () => $('file').click();
+  $('file').onchange = () => { loadFile($('file').files[0]); $('file').value = ''; };
+  $('btnOpen').onclick = () => $('fileProj').click();
+  $('fileProj').onchange = () => { openProject($('fileProj').files[0]); $('fileProj').value = ''; };
+  for (const t of ['dragenter', 'dragover']) window.addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+  for (const t of ['dragleave', 'drop']) window.addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.remove('over'); });
+  window.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && /\.json$/i.test(f.name)) openProject(f); else loadFile(f); });
+
+  // ---------- save / open a finished strip ----------
+  // The file holds the settings and every frame as the 1-bit picture that prints, so it reopens without the video.
+  const LOCK_IDS = () => [...$('panel').querySelectorAll('[data-g="x"], [data-g="f"]')].filter((e) => e.id !== 'reverse');
+  function setLocked(on) { S.locked = on; $('pvEdit').inert = on; $('capBulk').inert = on; for (const e of LOCK_IDS()) e.disabled = on; for (const b of $('fpsPresets').children) b.disabled = on; updateButtons(); }
+
+  async function saveProject() {
+    await ensureApplied();
+    if (!S.frames.length) return;
+    const settings = {};
+    for (const e of $('panel').querySelectorAll('input[id], select[id], textarea[id]')) if (!e.closest('#darkness')) settings[e.id] = e.type === 'checkbox' ? e.checked : e.value;
+    const enc = (it) => it && { h: it.h, t: it.t, n: it.n, data: toBase64(it.bytes) };
+    const proj = { app: 'video-printer', version: 1, name: S.name, dur: S.dur, step: S.step, settings, caps: S.raw.map((r) => r.cap || ''), head: enc(S.head), tail: enc(S.tail), frames: S.frames.map(enc) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(proj)], { type: 'application/json' }));
+    a.download = (S.name || 'video').replace(/[^\w-]+/g, '_') + '.videoprint.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setStatus('Saved. Use “Open saved…” to load it again.', 'ok');
+  }
+  $('btnSave').onclick = saveProject;
+
+  async function openProject(f) {
+    if (!f) return;
+    try {
+      const p = JSON.parse(await f.text());
+      if (p.app !== 'video-printer' || !Array.isArray(p.frames) || !p.frames.length) throw new Error('not a Video Printer file');
+      const dec = (it) => {
+        if (!it) return null;
+        const bin = atob(it.data), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        if (bytes.length !== it.h * BPR) throw new Error('a frame is the wrong size');
+        return { bytes, h: it.h, t: it.t, n: it.n };
+      };
+      const frames = p.frames.map(dec), head = dec(p.head), tail = dec(p.tail);
+      if (S.url) { URL.revokeObjectURL(S.url); S.url = null; }
+      for (const [id, v] of Object.entries(p.settings || {})) { const e = $(id); if (!e || e.closest('#darkness')) continue; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; }
+      Object.assign(S, { name: p.name || 'video', dur: p.dur || 0, step: p.step || 1, raw: [], hist: null, frames, head, tail, stale: false, dirty: false, sel: Math.floor(frames.length / 2), pvSel: -2 });
+      $('btnExtract').classList.remove('stale'); $('xstat').textContent = '';
+      $('vinfo').innerHTML = `<b>${S.name.replace(/</g, '&lt;')}</b><br>Opened from a saved file: ${frames.length} frames. The pictures are fixed; the title, end note, order and cuts can still change. Load the video again to change the rest.`;
+      $('drop').hidden = true; showVals(); $('partMm').disabled = $('noCuts').checked;
+      setLocked(true); want = 2; clearTimeout(timer); await run();
+      setStatus(`Opened ${f.name}.`, 'ok');
+    } catch (err) { setStatus('Could not open that file: ' + err.message, 'error'); }
+  }
+
+  // ---------- pulling frames out of the video ----------
+  function seek(t) {
+    return new Promise((res) => {
+      if (Math.abs(vid.currentTime - t) < 0.001 && vid.readyState >= 2) return res();
+      const done = () => { clearTimeout(to); vid.removeEventListener('seeked', done); res(); };
+      const to = setTimeout(done, 6000);
+      vid.addEventListener('seeked', done);
+      vid.currentTime = t;
+    });
+  }
+  const toBlob = (cv) => new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.93));
+
+  function frameTimes() {
+    const fps = clamp(num('fps', 1), 0.05, 30), start = clamp(num('start', 0), 0, S.dur), end = clamp(num('end', S.dur), start, S.dur);
+    const max = clamp(Math.round(num('maxFrames', 120)), 1, 2000), times = [];
+    for (let i = 0; times.length < max; i++) { const t = start + i / fps; if (t > end + 1e-6) break; times.push(Math.min(t, Math.max(0, S.dur - 0.04))); }
+    if (!times.length) times.push(Math.min(start, Math.max(0, S.dur - 0.04)));
+    return { times, step: 1 / fps, fps, start, end, max };
+  }
+
+  async function extract() {
+    if (!S.dur || busy) return;
+    const { times, step } = frameTimes();
+    setBusy(true); stop = false;
+    const sc = Math.min(1, RAW_W / S.vw), w = Math.round(S.vw * sc), h = Math.round(S.vh * sc);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    const th = document.createElement('canvas'), tw = 64, thh = Math.max(1, Math.round(64 * S.vh / S.vw)); th.width = tw; th.height = thh;
+    const tg = th.getContext('2d', { willReadFrequently: true });
+    const raw = [], hist = new Uint32Array(256);
+    try {
+      for (let i = 0; i < times.length; i++) {
+        if (stop) break;
+        setStatus(`Pulling frame ${i + 1} of ${times.length}…`);
+        await seek(times[i]);
+        g.drawImage(vid, 0, 0, w, h);
+        raw.push({ t: times[i], n: i + 1, cap: '', blob: await toBlob(cv) });
+        tg.drawImage(vid, 0, 0, tw, thh);
+        const px = tg.getImageData(0, 0, tw, thh).data;
+        for (let p = 0; p < px.length; p += 4) hist[Math.round(0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2])]++;
+      }
+    } catch (err) { setStatus('Pulling frames failed: ' + err.message, 'error'); }
+    setBusy(false);
+    if (!raw.length) return;
+    S.raw = raw; S.hist = hist; S.step = step; S.stale = false; S.dirty = false; S.sel = -1; S.pvSel = -2;
+    $('btnExtract').classList.remove('stale');
+    setStatus(stop ? `Stopped after ${raw.length} frames.` : '');
+    $('xstat').textContent = `${raw.length} frames pulled`;
+    want |= 3; clearTimeout(timer); run();
+  }
+  $('btnExtract').onclick = extract;
+
+  // ---------- turning frames into 1-bit slots ----------
+  function pctOf(hist, total, p) { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= p * total) return v; } return 255; }
+  function makeLut(c, hist, total) {
+    let lo = 0, hi = 255;
+    if (c.levels !== 'off' && hist) { lo = pctOf(hist, total, 0.01); hi = pctOf(hist, total, 0.99); }
+    const span = Math.max(1, hi - lo), k = (259 * (c.contrast + 255)) / (255 * (259 - c.contrast)), b = c.bright * 1.28;
+    const lut = new Float32Array(256);
+    for (let v = 0; v < 256; v++) {
+      const s = c.levels === 'off' ? v : clamp((v - lo) / span * 255, 0, 255);
+      lut[v] = clamp(k * (255 * Math.pow(s / 255, c.mid) - 128) + 128 + b, 0, 255);
+    }
+    return lut;
+  }
+
+  function pack(cv, threshold, splitY, thresholdBelow) {     // rows from splitY down use their own threshold (white caption area under a film strip)
+    const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, out = new Uint8Array(BPR * h);
+    for (let y = 0; y < h; y++) { const th = splitY != null && y >= splitY ? thresholdBelow : threshold; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] < th) out[y * BPR + (x >> 3)] |= 0x80 >> (x & 7); }
+    return { bytes: out, h };
+  }
+
+  // custom caption under a frame: {n} = frame number, {time} = its time
+  function capLines(r, c) {
+    const text = (r.cap || '').replace(/\{n\}/g, r.n).replace(/\{time\}/g, fmtT(r.t, S.step)).trim();
+    if (!text) return { lines: [], lh: 0, h: 0 };
+    const mg = document.createElement('canvas').getContext('2d'), family = FONTS[c.capFont], bold = c.capBold ? 'bold ' : '';
+    mg.font = `${bold}${c.capSize}px ${family}`;
+    const lines = wrapLines(mg, text, DOTS - 32), lh = Math.round(c.capSize * 1.25);
+    return { lines, lh, h: lines.length * lh + 10, family, bold };
+  }
+
+  function captionFor(r, c) {
+    const t = fmtT(r.t, S.step);
+    return c.label === 'time' ? t : c.label === 'num' ? '#' + r.n : t + '   #' + r.n;
+  }
+
+  function composeSlot(bits, tw, th, c, r) {
+    const film = c.sep === 'film', labelOn = c.label !== 'none', labelH = labelOn ? c.labelSize + 6 : 0, cap = capLines(r, c);
+    let h, fy, fh;                                                  // fh: height of the film part (film only)
+    if (film) { const g = Math.max(c.gap, labelOn ? 2 * (labelH + 2) : 0, 12); fh = th + g; h = fh + cap.h; fy = Math.floor(g / 2); }
+    else { fh = h = th + labelH + cap.h + c.gap; fy = 0; h = fh; }
+    const cv = document.createElement('canvas'); cv.width = DOTS; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, h);
+    if (film) { g.fillStyle = '#000'; g.fillRect(0, 0, DOTS, fh); }
+    const id = g.createImageData(tw, th), d = id.data;
+    for (let i = 0; i < bits.length; i++) { const v = bits[i] ? 0 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+    g.putImageData(id, Math.floor((DOTS - tw) / 2), fy);
+    if (film) {
+      const n = Math.max(2, Math.round(fh / 26)); g.fillStyle = '#fff';
+      for (let k = 0; k < n; k++) { const y = Math.round((k + 0.5) * fh / n - 6); g.fillRect(12, y, 16, 12); g.fillRect(DOTS - 28, y, 16, 12); }
+    }
+    if (labelOn) {
+      g.font = `${c.labelSize}px ${FONTS.mono}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      if (film) { g.fillStyle = '#fff'; g.fillText(captionFor(r, c), DOTS / 2, fy + th + (fh - fy - th) / 2 + c.labelSize * 0.35); }
+      else { g.fillStyle = '#000'; g.fillText(captionFor(r, c), DOTS / 2, th + c.labelSize + 1); }
+    }
+    if (cap.lines.length) {
+      const top = film ? fh : th + labelH, x = c.capAlign === 'left' ? 16 : c.capAlign === 'right' ? DOTS - 16 : DOTS / 2;
+      g.fillStyle = '#000'; g.font = `${cap.bold}${c.capSize}px ${cap.family}`; g.textAlign = c.capAlign; g.textBaseline = 'alphabetic';
+      cap.lines.forEach((line, i) => g.fillText(line, x, top + 3 + (i + 1) * cap.lh - Math.round(c.capSize * 0.25)));
+    }
+    if (!film && c.gap >= 4 && (c.sep === 'line' || c.sep === 'dash')) {
+      const y = h - Math.floor(c.gap / 2); g.fillStyle = '#000';
+      if (c.sep === 'line') g.fillRect(16, y, DOTS - 32, 2);
+      else for (let x = 16; x < DOTS - 24; x += 16) g.fillRect(x, y, 8, 2);
+    }
+    return film ? pack(cv, 90, fh, 180) : pack(cv, 180);
+  }
+
+  async function renderFrame(r, c, lut) {
+    const bmp = await createImageBitmap(r.blob), innerW = c.sep === 'film' ? DOTS - 2 * BAND : DOTS;
+    let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+    if (c.aspect !== 'orig') {
+      const ratio = +c.aspect;
+      if (bmp.width / bmp.height > ratio) { sw = Math.round(bmp.height * ratio); sx = Math.floor((bmp.width - sw) / 2); }
+      else { sh = Math.round(bmp.width / ratio); sy = Math.floor((bmp.height - sh) / 2); }
+    }
+    const tw = Math.max(8, Math.round(innerW * c.size / 100)), th = Math.max(8, Math.round(tw * sh / sw));
+    const tmp = document.createElement('canvas'); tmp.width = tw; tmp.height = th;
+    const tg = tmp.getContext('2d', { willReadFrequently: true });
+    tg.fillStyle = '#fff'; tg.fillRect(0, 0, tw, th); tg.imageSmoothingQuality = 'high';
+    tg.drawImage(bmp, sx, sy, sw, sh, 0, 0, tw, th); bmp.close();
+    const px = tg.getImageData(0, 0, tw, th).data, gray = new Float32Array(tw * th);
+    for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    let l = lut;
+    if (c.levels === 'frame') { const h = new Uint32Array(256); for (let i = 0; i < gray.length; i++) h[Math.round(gray[i])]++; l = makeLut(c, h, gray.length); }
+    for (let i = 0; i < gray.length; i++) gray[i] = l[Math.round(gray[i])];
+    const slot = composeSlot(ditherGray(gray, tw, th, c.dither), tw, th, c, r);
+    return { ...slot, t: r.t, n: r.n };
+  }
+
+  // ---------- title and end blocks ----------
+  function wrapLines(g, text, maxW) {
+    const out = [];
+    for (const para of text.split('\n')) {
+      let line = '';
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const test = line ? line + ' ' + word : word;
+        if (line && g.measureText(test).width > maxW) { out.push(line); line = word; } else line = test;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function textBlock(p) {
+    if (!$(p + 'On').checked) return null;
+    const main = $(p + 'Text').value.trim(), subs = $(p + 'Sub').value.trim();
+    const info = $(p + 'Info').checked && S.dur ? `${S.name} · ${fmtDur(S.dur)} · ${S.frames.length} frames` : '';
+    const sub = [subs, info].filter(Boolean).join('\n');
+    if (!main && !sub) return null;
+    const size = clamp(Math.round(num(p + 'Size', 48)), 14, 140), subSize = Math.max(14, Math.round(size * 0.45)), pad = Math.round(num(p + 'Pad', 24));
+    const family = FONTS[$(p + 'Font').value], bold = $(p + 'Bold').checked ? 'bold ' : '', align = $(p + 'Align').value, rule = $(p + 'Rule').checked;
+    const M = 20, maxW = DOTS - 2 * M, mg = document.createElement('canvas').getContext('2d');
+    mg.font = `${bold}${size}px ${family}`; const mainLines = main ? wrapLines(mg, main, maxW) : [];
+    mg.font = `${subSize}px ${family}`; const subLines = sub ? wrapLines(mg, sub, maxW) : [];
+    const mainLH = Math.round(size * 1.18), subLH = Math.round(subSize * 1.35), ruleH = rule ? 14 : 0;
+    const body = mainLines.length * mainLH + (mainLines.length && subLines.length ? Math.round(size * 0.2) : 0) + subLines.length * subLH;
+    const h = pad * 2 + body + ruleH;
+    const cv = document.createElement('canvas'); cv.width = DOTS; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, DOTS, h); g.fillStyle = '#000'; g.textBaseline = 'alphabetic'; g.textAlign = align;
+    const x = align === 'left' ? M : align === 'right' ? DOTS - M : DOTS / 2;
+    let y = pad + (p === 'e' ? ruleH : 0);
+    if (rule) g.fillRect(M, p === 'e' ? pad - 0 : h - pad - 3 + 0, maxW, 3);
+    if (rule && p === 't') y = pad;
+    g.font = `${bold}${size}px ${family}`;
+    for (const line of mainLines) { y += mainLH; g.fillText(line, x, y - Math.round(size * 0.22)); }
+    if (mainLines.length && subLines.length) y += Math.round(size * 0.2);
+    g.font = `${subSize}px ${family}`;
+    for (const line of subLines) { y += subLH; g.fillText(line, x, y - Math.round(subSize * 0.28)); }
+    return pack(cv, 180);
+  }
+
+  // ---------- render orchestration ----------
+  async function run() {
+    const what = want; want = 0;
+    if (!what) return;
+    const id = ++S.renderId;
+    if ((what & 1) && S.raw.length) {
+      S.rendering = true; updateButtons();
+      const c = cfg(), total = S.hist ? S.hist.reduce((a, b) => a + b, 0) : 0, lut = makeLut(c, S.hist, total), frames = [];
+      for (let i = 0; i < S.raw.length; i++) {
+        if (id !== S.renderId) return;
+        if (i % 4 === 0) setStatus(`Preparing frame ${i + 1} of ${S.raw.length}…`);
+        frames.push(await renderFrame(S.raw[i], c, lut));
+      }
+      if (id !== S.renderId) return;
+      S.frames = frames; S.rendering = false; S.dirty = false; setStatus('');
+      if (S.sel < 0 || S.sel >= frames.length) S.sel = Math.floor(frames.length / 2);
+    } else if ((what & 4) && S.raw.length && S.frames[S.sel]) {      // just the preview frame
+      const c = cfg(), total = S.hist ? S.hist.reduce((a, b) => a + b, 0) : 0, i = S.sel;
+      const item = await renderFrame(S.raw[i], c, makeLut(c, S.hist, total));
+      if (id !== S.renderId) return;
+      S.frames[i] = item; refreshSlot(i); showPreview(); updateStats(); updateButtons();
+      if (!(what & 2)) return;
+    }
+    S.head = textBlock('t'); S.tail = textBlock('e');
+    buildPreview(); showPreview(); updateStats(); updateButtons();
+  }
+
+  // the strip as it will print, painted lazily as it scrolls into view
+  function bitmapCanvas(item) {
+    const cv = document.createElement('canvas'); cv.width = DOTS; cv.height = item.h;
+    const g = cv.getContext('2d'), im = g.createImageData(DOTS, item.h), d = im.data;
+    for (let y = 0; y < item.h; y++) for (let x = 0; x < DOTS; x++) {
+      const v = item.bytes[y * BPR + (x >> 3)] & (0x80 >> (x & 7)) ? 0 : 255, i = (y * DOTS + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return cv;
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      const el = en.target, item = el._item; io.unobserve(el);
+      if (!item || el.firstChild) continue;
+      el.appendChild(bitmapCanvas(item));
+    }
+  }, { rootMargin: '800px 0px' });
+
+  function orderedItems() {
+    const c = cfg(), fr = c.reverse ? [...S.frames].reverse() : S.frames;
+    return [S.head, ...fr, S.tail].filter(Boolean);
+  }
+
+  function buildPreview() {
+    const strip = $('strip'); io.disconnect(); strip.replaceChildren(); S.els.clear();
+    const items = orderedItems();
+    strip.hidden = !items.length; $('stageBar').hidden = !items.length;
+    strip.classList.toggle('stale', S.dirty);
+    for (const it of items) {
+      const el = document.createElement('div'); el.className = 'slot'; el.style.aspectRatio = `${DOTS} / ${it.h}`; el._item = it;
+      if (it !== S.head && it !== S.tail) { S.els.set(it.n, el); if (it.n === S.sel + 1) el.classList.add('sel'); }
+      strip.appendChild(el); io.observe(el);
+    }
+  }
+
+  // one frame was redrawn: swap its slot in place so the strip doesn't jump
+  function refreshSlot(i) {
+    const item = S.frames[i], el = S.els.get(item.n);
+    if (!el) return;
+    el._item = item; el.replaceChildren(); el.style.aspectRatio = `${DOTS} / ${item.h}`; io.observe(el);
+  }
+
+  // ---------- the preview frame ----------
+  function select(i) {
+    if (i < 0 || i >= S.frames.length) return;
+    const old = S.els.get(S.sel + 1); if (old) old.classList.remove('sel');
+    S.sel = i;
+    const el = S.els.get(i + 1); if (el) el.classList.add('sel');
+    showPreview();
+  }
+  $('strip').addEventListener('click', (e) => {
+    const el = e.target.closest('.slot');
+    if (!el || !el._item || el._item === S.head || el._item === S.tail) return;
+    select(S.frames.findIndex((f) => f.n === el._item.n));
+  });
+  const MIN_KEY = 'video-printer-v2-preview-min';
+  function setMin(on) { $('fsPrev').classList.toggle('min', on); $('pvMin').textContent = on ? 'Expand' : 'Minimize'; try { localStorage.setItem(MIN_KEY, on ? '1' : '0'); } catch {} }
+  $('pvMin').onclick = () => setMin(!$('fsPrev').classList.contains('min'));
+  try { setMin(localStorage.getItem(MIN_KEY) === '1'); } catch { setMin(false); }
+  $('pvPrev').onclick = () => select(S.sel - 1);
+  $('pvNext').onclick = () => select(S.sel + 1);
+
+  function showPreview() {
+    const it = S.frames[S.sel];
+    $('fsPrev').hidden = !it;
+    if (!it) return;
+    $('pvBox').replaceChildren(bitmapCanvas(it));
+    $('pvLabel').textContent = `Frame ${it.n} of ${S.frames.length} · ${fmtT(it.t, S.step)}`;
+    if (S.pvSel !== S.sel) { $('capText').value = (S.raw[S.sel] && S.raw[S.sel].cap) || ''; S.pvSel = S.sel; }
+    $('pvPrev').disabled = S.sel <= 0; $('pvNext').disabled = S.sel >= S.frames.length - 1;
+  }
+
+  $('capText').addEventListener('input', () => {                      // a caption belongs to one frame: redraw just that frame
+    if (!S.raw[S.sel]) return;
+    S.raw[S.sel].cap = $('capText').value; schedule(4);
+  });
+  $('btnApply').onclick = () => { want |= 1; clearTimeout(timer); run(); };
+  async function ensureApplied() {                                    // never print, save or download a strip that is part-old
+    if (S.dirty) want |= 1;
+    if (want) { clearTimeout(timer); await run(); }
+  }
+
+  $('btnCapFill').onclick = () => {
+    if (!S.raw.length) return;
+    const lines = $('capList').value.replace(/\r/g, '').split('\n');
+    if (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+    S.raw.forEach((r, i) => { r.cap = lines.length === 1 ? lines[0] : (lines[i] || ''); });
+    S.pvSel = -2; want |= 1; clearTimeout(timer); run();
+  };
+  $('btnCapClear').onclick = () => { if (!S.raw.length) return; S.raw.forEach((r) => { r.cap = ''; }); S.pvSel = -2; want |= 1; clearTimeout(timer); run(); };
+
+  // forPng: with "print in full", one PNG as tall as a browser canvas allows; otherwise the chunks follow the printer's limits
+  function planParts(forPng) {
+    const items = orderedItems(), c = cfg(), full = $('noCuts').checked, parts = [];
+    const limit = full ? (forPng ? PNG_MAX_ROWS : MAX_JOB_ROWS) : clamp(c.partMm > 0 ? Math.round(c.partMm * 8) : MAX_JOB_ROWS, 200, MAX_JOB_ROWS);
+    let cur = [], rows = 0;
+    for (const it of items) {
+      if (cur.length && rows + it.h > limit) { parts.push(cur); cur = []; rows = 0; }
+      cur.push(it); rows += it.h;
+    }
+    if (cur.length) parts.push(cur);
+    return parts;
+  }
+
+  function updateStats() {
+    if (S.dur) {
+      const { times, fps, step } = frameTimes();
+      const secs = times.length * 0.35;
+      $('fstats').innerHTML = `<b>${times.length}</b> frames, one every <b>${step >= 1 ? +step.toFixed(2) + ' s' : +(step * 1000).toFixed(0) + ' ms'}</b>` +
+        (S.stale ? ` &middot; <b style="color:#b3591e">press “Pull frames” to apply</b>` : '') + (times.length >= num('maxFrames', 120) ? ' &middot; capped by “Most frames”' : '');
+    }
+    const parts = planParts(), rows = parts.reduce((a, p) => a + p.reduce((b, it) => b + it.h, 0), 0), mm = rows / 8;
+    if (!rows) { $('stageBar').innerHTML = ''; return; }
+    const sec = parts.reduce((a, p) => a + estimateSeconds({ photoMm: p.reduce((b, it) => b + it.h, 0) / 8, cuts: 1 }, darkness.get().speed), 0);
+    $('stageBar').innerHTML = `<b>${S.frames.length}</b> frames &middot; <b>${(mm / 1000).toFixed(2)} m</b> of paper &middot; ${$('noCuts').checked ? 'one piece, no cuts' : parts.length + (parts.length === 1 ? ' strip' : ' parts')} &middot; ${formatDuration(sec)} to print`;
+  }
+
+  // ---------- PNG download ----------
+  $('btnPng').onclick = async () => {
+    await ensureApplied();
+    const parts = planParts(true);
+    if (!parts.length) return;
+    const base = (S.name || 'video').replace(/[^\w-]+/g, '_') + '-strip';
+    for (let i = 0; i < parts.length; i++) {
+      const h = parts[i].reduce((a, it) => a + it.h, 0), cv = document.createElement('canvas'); cv.width = DOTS; cv.height = h;
+      const g = cv.getContext('2d'), im = g.createImageData(DOTS, h), d = im.data;
+      let y0 = 0;
+      for (const it of parts[i]) {
+        for (let y = 0; y < it.h; y++) for (let x = 0; x < DOTS; x++) {
+          const v = it.bytes[y * BPR + (x >> 3)] & (0x80 >> (x & 7)) ? 0 : 255, k = ((y0 + y) * DOTS + x) * 4;
+          d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
+        }
+        y0 += it.h;
+      }
+      g.putImageData(im, 0, 0);
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png')), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = parts.length > 1 ? `${base}-part-${i + 1}-of-${parts.length}.png` : `${base}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    setStatus(parts.length > 1 ? `Downloaded ${parts.length} PNG parts.` : 'Downloaded the PNG.', 'ok');
+  };
+
+  // ---------- zip of single-frame PNGs (a minimal "stored" zip: PNGs are already compressed) ----------
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function makeZip(files) {                                      // files: [{name, data: Uint8Array}] -> Blob
+    const enc = new TextEncoder(), chunks = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      chunks.push(lh.buffer, name, f.data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(ch.buffer, name);
+      offset += 30 + name.length + size;
+    }
+    const cdSize = central.reduce((a, b) => a + (b.byteLength ?? b.length), 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob([...chunks, ...central, end.buffer], { type: 'application/zip' });
+  }
+
+  $('btnZip').onclick = async () => {
+    await ensureApplied();
+    if (!S.frames.length) return;
+    setBusy(true); stop = false;
+    try {
+      const base = (S.name || 'video').replace(/[^\w-]+/g, '_'), pad = String(S.frames.length).length, files = [];
+      for (let i = 0; i < S.frames.length; i++) {
+        if (stop) { setStatus('Stopped.'); return; }
+        if (i % 5 === 0) { setStatus(`Saving frame ${i + 1} of ${S.frames.length}…`); await new Promise((r) => setTimeout(r, 0)); }
+        const f = S.frames[i], cv = document.createElement('canvas'); cv.width = DOTS; cv.height = f.h;
+        const g = cv.getContext('2d'), im = g.createImageData(DOTS, f.h), d = im.data;
+        for (let y = 0; y < f.h; y++) for (let x = 0; x < DOTS; x++) {
+          const v = f.bytes[y * BPR + (x >> 3)] & (0x80 >> (x & 7)) ? 0 : 255, k = (y * DOTS + x) * 4;
+          d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
+        }
+        g.putImageData(im, 0, 0);
+        const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+        files.push({ name: `${base}-frame-${String(f.n).padStart(Math.max(3, pad), '0')}-${fmtT(f.t, S.step).replace(':', 'm')}s.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(makeZip(files)); a.download = `${base}-frames.zip`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      setStatus(`Downloaded ${files.length} frames in a zip.`, 'ok');
+    } catch (err) { setStatus('Zip failed: ' + err.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  function updateButtons() {
+    $('btnApply').disabled = busy || S.rendering || !S.dirty; $('btnApply').classList.toggle('stale', S.dirty);
+    $('applyNote').textContent = S.dirty ? 'Other frames still show the old look.' : '';
+    $('strip').classList.toggle('stale', S.dirty);
+    $('btnSave').disabled = busy || S.rendering || !S.frames.length;
+    $('btnZip').disabled = busy || S.rendering || !S.frames.length;
+    $('btnPng').disabled = busy || S.rendering || !orderedItems().length;
+    $('btnPrint').disabled = busy || S.rendering || !orderedItems().length;
+    $('btnExtract').disabled = busy || !S.dur || S.locked;
+  }
+  function setBusy(b) { busy = b; $('btnStop').hidden = !b; $('panel').inert = b; $('btnSave').inert = $('btnOpen').inert = $('btnLoad').inert = b; updateButtons(); }
+  $('btnStop').onclick = () => { stop = true; setStatus('Stopping…'); };
+
+  // ---------- printing ----------
+  function toBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  $('btnPrint').onclick = async () => {
+    await ensureApplied();
+    const parts = planParts();
+    if (!parts.length) return;
+    const rows = parts.reduce((a, p) => a + p.reduce((b, it) => b + it.h, 0), 0), meters = rows / 8000;
+    const full = $('noCuts').checked;
+    if (meters > 1 && !confirm(`Print ${S.frames.length} frames — ${meters.toFixed(2)} m of paper ` + (full ? 'in one piece, cut only at the end?' : `in ${parts.length} ${parts.length === 1 ? 'strip' : 'parts'}?`))) return;
+    setBusy(true); stop = false;
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        if (stop) { setStatus(`Stopped before part ${i + 1} of ${parts.length}.`); return; }
+        const h = parts[i].reduce((a, it) => a + it.h, 0), bytes = new Uint8Array(h * BPR);
+        let y = 0; for (const it of parts[i]) { bytes.set(it.bytes, y * BPR); y += it.h; }
+        setStatus(parts.length > 1 ? `Printing ${full ? 'chunk' : 'part'} ${i + 1} of ${parts.length}…` : 'Printing…');
+        const last = i === parts.length - 1, cut = !full || last;     // print in full: only the final chunk feeds and cuts
+        const res = await fetch('/api/print', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: DOTS, height: h, data: toBase64(bytes), cutMarginMm: cut ? 9 : 0, cut, long: h > LONG_ROWS, speed: darkness.get().speed })
+        });
+        if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }
+      }
+      setStatus(parts.length > 1 ? `Sent all ${parts.length} ${full ? 'chunks' : 'parts'}.` : 'Sent to the printer.', 'ok');
+    } catch (err) {
+      setStatus('Print failed: ' + err.message, 'error');
+    } finally { setBusy(false); }
+  };
+
+  async function checkPrinter() {
+    const chip = $('prChip');
+    try {
+      const st = await (await fetch('/api/printer')).json(), ok = st.found && st.writable;
+      chip.textContent = ok ? 'Printer ready' : st.message; chip.dataset.kind = ok ? 'ok' : 'warn';
+    } catch (_) {
+      chip.textContent = 'Print server not running (open via http://localhost:8765/video-printer/)'; chip.dataset.kind = 'warn';
+    }
+  }
+  checkPrinter(); setInterval(checkPrinter, 10000);
+  want = 2; run();
+})();
+</script>
+</body>
+</html>

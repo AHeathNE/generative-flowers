@@ -121,7 +121,7 @@ def printer_status():
             "message": f"Epson found ({method}: {target})"}
 
 
-def build_job(raster: bytes, height: int, cut_margin_mm: float = 0, cuts=(), speed: int = 0) -> bytes:
+def build_job(raster: bytes, height: int, cut_margin_mm: float = 0, cuts=(), speed: int = 0, cut: bool = True) -> bytes:
     """ESC/POS: initialise, raster image in strips (GS v 0), feed + partial cut.
 
     cut_margin_mm > 0 leaves that much blank paper below the last printed row before the
@@ -147,6 +147,8 @@ def build_job(raster: bytes, height: int, cut_margin_mm: float = 0, cuts=(), spe
         y += n
         if y in cut_at:
             job += b"\x1dV\x01"                            # GS V 1: partial cut, no feed
+    if not cut:                                             # one print sent as several jobs: no feed, no cut until the last
+        return bytes(job)
     if cut_margin_mm > 0:
         dots = round(cut_margin_mm * 203 / 25.4)            # 9 mm -> 72 dots
         job += b"\x1dP" + bytes([203, 203])                 # GS P: motion units = 1 dot (1/203 in)
@@ -496,7 +498,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         OUT.mkdir(exist_ok=True)
         (OUT / "last.pbm").write_bytes(f"P4\n{width} {height}\n".encode() + raster)
-        job = build_job(raster, height, cut_margin_mm, cuts, speed)
+        job = build_job(raster, height, cut_margin_mm, cuts, speed, cut=req.get("cut", True) is not False)   # optional: false = no cut at the end (video printer chunks)
         (OUT / "last.escpos").write_bytes(job)
         self._send_job(job)
 

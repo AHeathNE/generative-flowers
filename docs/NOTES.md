@@ -165,6 +165,58 @@ through `/api/print` (scaled to 576 dots wide, dithered with `illustrated-printe
 **Save…** (Ctrl+S) writes a `.json` project holding the photo, layers and print settings; **Open…** (or dropping the file on
 the page) loads it back. **Orientation** in the Print panel can turn the poster a quarter turn so its width runs along the roll (good for landscape posters). **Undo** / **Redo** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) step through the last 100 layout changes.
 
+## Layout designer (layout-designer/)
+
+http://localhost:8765/layout-designer/ is a free-form page for the roll, built from the poster maker. The canvas is always 576 dots
+(72 mm) wide and any length from 10 mm to 1750 mm (14000 rows, the server's strip limit); coordinates are printer dots, so what
+you see is what prints. **Text** layers take line breaks (Enter, or the Line break / Blank line buttons), optional wrap-at-a-share-of-the-page,
+the poster maker's six styles (black, white, invert, each with or without a box), size, spacing, leading, padding, rotation and
+alignment. **Images** (Add image, drop, or paste) can be dragged, resized from the corner dot (proportions kept), rotated, and given
+brightness, contrast and invert. Dragging snaps to the page centre (hold Alt to turn that off), and the page grows automatically
+when something is dragged past its end (switch off in Page). **Length** is typed in mm, grown with +50 / +100 mm (also under the
+canvas), or cut with Trim to content. **Fonts** are a filterable list where each name is set in its own font: the poster maker's
+fonts, the Tippity Type set loaded from `specimen-printer/fonts/` via `fonts.json`, Google web fonts (need internet), installed fonts that
+the browser can see, any name you type, and, in Chrome, every installed font through "List all installed fonts…". Print uses
+`/api/print` with `long: true` above 2400 rows (confirm above 600 mm), dithered with `illustrated-printer/dither.js`; **Lighten**
+is the poster maker's manual midtone lift. **Preview shows** can show the dithered dots on the main canvas. Save… (Ctrl+S) writes a
+`.json` with the images inside; Open… or a drop loads it. Undo / Redo keep 100 steps.
+
+**Pages and cuts** (Pages and cuts panel): tick *Split into pages* and pick a page length (80-240 mm or custom). The page length then snaps
+to whole pages (+ Add a page adds one), cut lines show on the design, and each page prints as its own `/api/print` job with its own cut,
+or print just one page from the *Print* menu. Optional page numbers (`1 / 3`, `Page 1 of 3`, `- 1 -`, as in the text printer) are drawn at the
+bottom centre of every page in a font and size you pick; the pale line marks the space they use, so keep content above it. Settings are saved in the project file.
+
+## Video printer (video-printer/)
+
+http://localhost:8765/video-printer/ takes a video and prints its frames in order down the roll. Frames are pulled in the
+browser (a hidden `<video>` is seeked to each time and drawn to a canvas), so no ffmpeg or server support is needed; the
+video must be one the browser can play (mp4/H.264, webm). **Frames per second**, start/end times and a *Most frames* cap
+choose what is pulled (press *Pull frames* after changing them; it also runs on load). Frames are kept as JPEGs, so the
+look controls (width, crop, auto levels over the whole video or per frame, brightness/contrast/midtones, dither from
+`illustrated-printer/dither.js`) re-render live. Layout: gap, separator (none / line / dashed / film strip with sprocket
+holes), captions (time and/or frame number), optional title and end note (text, size, font, alignment, rule, and a line
+with the video name/length/frames). The strip goes out as `/api/print` jobs of up to 13 900 rows (1.7 m); *Cut into parts
+every N mm* splits between frames, one job and cut per part. Uses the shared print-darkness setting.
+**Print in full: no cuts** sends the strip as back-to-back `/api/print` jobs of up to 13 900 rows with `"cut": false` (the
+server then omits the feed and cut, see `build_job`), and only the last job feeds and cuts, so any length is one piece of paper.
+**Save…** writes `<name>.videoprint.json` (settings plus every frame as the 1-bit bitmap that prints); **Open saved…** (or drop the
+file on the page) reloads it without the video so it can be printed or downloaded again. After opening, the picture and layout
+controls are locked (the frames are already rendered); title, end note, order and cuts can still change.
+**Download PNG** saves the same 576-dot-wide 1-bit strip as a PNG (one file per part when split).
+**Download frames (zip)** saves each frame as its own PNG (as laid out, with its gap, caption and film border, but without the title or end note), numbered by frame and time.
+
+## Video printer v2 (video-printer-v2/)
+
+http://localhost:8765/video-printer-v2/ is the video printer (above) with two additions; v1 is unchanged. **Preview frame**: click any
+frame in the strip (it gets an orange outline) and it is shown in a sticky panel at the top of the controls, with prev/next buttons; **Minimize** shrinks it to a one-line bar (the choice is remembered).
+With *Edit this frame only* on, picture and layout changes redraw just that frame (fast); the other frames dim until you press
+**Apply to all frames**, which re-renders everything. Print, save and the PNG/zip downloads apply any pending changes first, so a
+half-updated strip never goes out. **Frame captions**: type a caption for the selected frame in the preview panel, or fill many
+at once from a list (one line per frame in order; a single line goes on every frame). `{n}` and `{time}` become the frame number
+and time. Font, size, bold and alignment are shared; the caption sits under the frame (under the film strip when that separator
+is on) next to the existing time / number label. Captions are lost if you pull frames again; the save file keeps them baked into
+the frames (opened files are locked, as in v1).
+
 ## Tile printer (tile-printer/)
 
 http://localhost:8765/tile-printer/ splits one image over a grid of sheets (columns x rows). Each sheet is a full 576-dot

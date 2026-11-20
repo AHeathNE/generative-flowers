@@ -77,9 +77,11 @@
     #fontPop.on { display: flex; }
     #fontPop .top { padding: 8px; border-bottom: 1px solid var(--line); display: flex; gap: 6px; }
     #fontPop .top input { flex: 1; }
-    #fontList { overflow-y: auto; padding: 4px; }
-    #fontList .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px 2px; }
-    #fontList .f { padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #fontList { overflow-y: auto; padding: 4px; position: relative; }
+    #fontBox { position: relative; }
+    #fontBox > div { position: absolute; left: 0; right: 0; }
+    #fontList .grp { height: 26px; box-sizing: border-box; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px 2px; }
+    #fontList .f { height: 52px; box-sizing: border-box; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #fontList .f:hover, #fontList .f.cur { background: var(--sel-bg); }
     #fontList .f .s { font-size: 21px; display: block; line-height: 1.25; }
     #fontList .f .n { font-size: 11.5px; color: var(--muted); }
@@ -251,6 +253,7 @@
   <button id="zFit" title="Fit the page in the window (Ctrl+0)">Fit</button>
   <button id="zReal" title="Show the page at its printed size on screen">Paper size</button>
   <button id="gridBtn" title="Show or hide the layout grid (G); set it up in the Page panel">Grid</button>
+  <button id="filterTags" title="Show or hide the name tag on Crunch filter boxes, so the whole page is clear">Filter labels: shown</button>
   <button id="offPage" title="Show or hide the parts of layers that hang off the page (they never print) — H">Off-page: hidden</button>
 </footer>
 
@@ -367,7 +370,7 @@
     return base;
   }
   // a filter: crunches the dots of every layer below it, inside its own box
-  const newFilter = () => ({ ...baseLayer('filter'), w: doc.w, h: doc.h, kind: 'pixelate', size: 6, amount: 50, style: 'solid', seed: 1 });
+  const newFilter = () => ({ ...baseLayer('filter'), w: doc.w, h: doc.h, kind: 'pixelate', size: 6, amount: 50, style: 'solid', seed: 1, target: '' });
   const FILTERS = { pixelate: 'Pixelate', noise: 'Noise / grain', glitch: 'Glitch (shifted bands)', thicken: 'Thicken (bolder)', thin: 'Thin (lighter)', scanlines: 'Scan lines' };
   // freehand: strokes of [x, y, pressure] points in the layer's own units (times scale = dots)
   const newDraw = () => ({ ...baseLayer('draw'), name: 'Drawing', scale: 1, strokes: [] });
@@ -399,7 +402,7 @@
     if (!FACES.length) for (const fam of FALLBACK_FAMILIES) FAMILIES.set(fam, [{ id: null, family: fam, style: 'Regular', weight: 400, italic: false }]);
   }
   function defaultFamily() {
-    for (const f of ['Anton', 'Impact', 'Bebas Neue', 'Oswald', 'DejaVu Sans', 'Noto Sans', 'Liberation Sans']) if (FAMILIES.has(f)) return f;
+    for (const f of ['Arial', 'Liberation Sans', 'Arimo', 'Helvetica', 'DejaVu Sans', 'Noto Sans']) if (FAMILIES.has(f)) return f;
     return FAMILIES.keys().next().value || 'sans-serif';
   }
   function regularOf(faces) {
@@ -414,7 +417,8 @@
     if (!face || face.id === null || loadedFaces.has(face.id)) return;
     loadedFaces.set(face.id, 'loading');
     const ff = new FontFace('pf' + face.id, `url(/api/font?id=${face.id})`, { weight: face.variable ? '1 1000' : String(face.weight), style: face.italic ? 'italic' : 'normal' });
-    ff.load().then(f => { document.fonts.add(f); loadedFaces.set(face.id, 'ok'); fontsVersion++; changed(false); })
+    ff.load().then(f => { document.fonts.add(f); loadedFaces.set(face.id, 'ok');
+      if (doc.layers.some(l => l.type === 'text' && faceOf(l) === face)) { fontsVersion++; changed(false); } })   // browsing the font list only loads previews: nothing on the page needs redrawing
       .catch(() => { loadedFaces.set(face.id, 'err'); });
   }
   function fontCss(l, size = l.size) {
@@ -646,9 +650,11 @@
     g.save(); g.translate(view.ox, view.oy); g.scale(view.s, view.s); g.translate(l.x, l.y); g.rotate(l.rot * RAD);
     g.setLineDash([6 * k, 4 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = '#8a4dff'; g.strokeRect(-w / 2, -h / 2, w, h); g.setLineDash([]);
     g.font = `600 ${11 * k}px system-ui`; g.textBaseline = 'top'; g.textAlign = 'left';
-    const label = '▒ ' + FILTERS[l.kind], tw = g.measureText(label).width;
-    g.fillStyle = '#8a4dff'; g.fillRect(-w / 2, -h / 2, tw + 10 * k, 17 * k);
-    g.fillStyle = '#fff'; g.fillText(label, -w / 2 + 5 * k, -h / 2 + 3 * k);
+    if (showFilterTags) {
+      const t = l.target && byId(l.target), label = '▒ ' + FILTERS[l.kind] + (t ? ' ▸ ' + layerName(t) : ''), tw = g.measureText(label).width;
+      g.fillStyle = '#8a4dff'; g.fillRect(-w / 2, -h / 2, tw + 10 * k, 17 * k);
+      g.fillStyle = '#fff'; g.fillText(label, -w / 2 + 5 * k, -h / 2 + 3 * k);
+    }
     g.restore();
   }
   // 'invert below' on screen: the layer is drawn whole on its own first (a box and its letters together), then flips what is under
@@ -918,21 +924,39 @@
       }
     }
   }
+  // a Crunch filter aimed at one layer: that layer's dots are made on their own, crunched, then laid on the sheet (a pale margin
+  // around the layer lets thicken and glitch spill past its edge); layers below and above are untouched
+  const targeted = (vis, l) => vis.filter(f => f.type === 'filter' && f.target === l.id);
+  function stampFiltered(bits, W, H, l, r, out, fs, dx = 0, dy = 0) {
+    const m = 24, rx0 = clamp(r.x0 + dx - m, 0, W), ry0 = clamp(r.y0 + dy - m, 0, H), rx1 = clamp(r.x0 + dx + r.bw + m, 0, W), ry1 = clamp(r.y0 + dy + r.bh + m, 0, H);
+    if (rx1 <= rx0 || ry1 <= ry0) return;
+    const tmp = new Uint8Array(W * H), box = { x: (rx0 + rx1) / 2, y: (ry0 + ry1) / 2, rot: 0, w: rx1 - rx0, h: ry1 - ry0 };
+    stamp(tmp, W, H, l, r, out, dx, dy);
+    for (const f of fs) applyFilter(tmp, W, H, { ...f, ...box });
+    const xor = l.invert === 'below';
+    for (let y = ry0; y < ry1; y++) for (let x = rx0; x < rx1; x++) {
+      const i = y * W + x;
+      if (xor) bits[i] ^= tmp[i];
+      else if (tmp[i]) bits[i] = 1;
+      else { const fx = x - r.x0 - dx, fy = y - r.y0 - dy; if (fx >= 0 && fy >= 0 && fx < r.bw && fy < r.bh && r.al[fy * r.bw + fx] > 0.02) bits[i] = 0; }   // the layer's own white stays white
+    }
+  }
   function buildPrint() {
     const W = doc.w, H = doc.h, base = `${W}x${H}:${doc.bg}:${doc.greyCell || 1}`, vis = doc.layers.filter(l => l.visible);
     if (stack.base !== base) stack = { base, keys: [], snaps: [] };
-    const keys = vis.map(l => l.id + layerKey(l));
+    const keys = vis.map(l => l.type === 'filter' && l.target ? l.id + '~' : l.id + layerKey(l) + (l.type === 'filter' ? '' : targeted(vis, l).map(f => JSON.stringify(f)).join('|')));
     let i = 0;
     while (i < keys.length && i < stack.keys.length && keys[i] === stack.keys[i] && stack.snaps[i]) i++;
     const keep = W * H * vis.length <= 60e6;   // keep the dots after each layer unless that would take too much memory
     const bits = i > 0 ? stack.snaps[i - 1].slice() : bgBits().slice(), snaps = stack.snaps.slice(0, i);
     for (let j = i; j < vis.length; j++) {
       const l = vis[j];
-      if (l.type === 'filter') applyFilter(bits, W, H, l);
+      if (l.type === 'filter') { if (!l.target) applyFilter(bits, W, H, l); }   // one aimed at a layer works when that layer is laid down
       else {
         let r = rawCache.get(l.id);
-        if (!r || r.key !== keys[j]) { r = rawRender(l, false); r.key = keys[j]; rawCache.set(l.id, r); }
-        if (r.bw) stamp(bits, W, H, l, r, layerDots(l, r, bits, W));
+        const rk = l.id + layerKey(l);
+        if (!r || r.key !== rk) { r = rawRender(l, false); r.key = rk; rawCache.set(l.id, r); }
+        if (r.bw) { const fs = targeted(vis, l), out = layerDots(l, r, bits, W); if (fs.length) stampFiltered(bits, W, H, l, r, out, fs); else stamp(bits, W, H, l, r, out); }
       }
       if (keep) snaps.push(bits.slice());
     }
@@ -1014,9 +1038,9 @@
     const W = doc.w, H = doc.h, bits = bgBits().slice();
     for (const l of doc.layers) {
       if (!l.visible) continue;
-      if (l.type === 'filter') { applyFilter(bits, W, H, l); continue; }
-      const e = ownDots(l);
-      if (e.out) stamp(bits, W, H, l, e.r, e.out, Math.round(l.x - e.lx), Math.round(l.y - e.ly));
+      if (l.type === 'filter') { if (!l.target) applyFilter(bits, W, H, l); continue; }
+      const e = ownDots(l), fs = targeted(doc.layers.filter(m => m.visible), l), dx = Math.round(l.x - e.lx), dy = Math.round(l.y - e.ly);
+      if (e.out) { if (fs.length) stampFiltered(bits, W, H, l, e.r, e.out, fs, dx, dy); else stamp(bits, W, H, l, e.r, e.out, dx, dy); }
     }
     for (const id of ownCache.keys()) if (!byId(id)) ownCache.delete(id);
     return (liveCanvas = bitsToCanvas({ w: W, h: H, bits }, liveCanvas || undefined));
@@ -1097,8 +1121,15 @@
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   let rafId = 0;
   const requestRender = () => { if (!rafId) rafId = requestAnimationFrame(render); };
+  // a filter aimed at a layer wears that layer's box, so its outline and selection follow it
+  function syncTargeted() {
+    for (const f of doc.layers) if (f.type === 'filter' && f.target) {
+      const t = byId(f.target); if (!t || t.type === 'filter') continue;
+      const z = layerSize(t); f.x = t.x; f.y = t.y; f.rot = t.rot; f.w = Math.max(1, Math.round(z.w)); f.h = Math.max(1, Math.round(z.h));
+    }
+  }
   function render() {
-    rafId = 0;
+    rafId = 0; syncTargeted();
     const dpr = devicePixelRatio || 1, s = view.s;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = theme.stage; ctx.fillRect(0, 0, view.cw, view.ch);
@@ -1239,6 +1270,7 @@
   }
   // handles in doc coordinates; the rotate handle sits a fixed screen distance above the box
   function handles(l) {
+    if (l.type === 'filter' && l.target) return [];   // it follows its layer: nothing to drag
     const { w, h } = layerSize(l), out = [], k = 1 / view.s;
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push({ kind: 'corner', a, b, p: toWorld(l, { x: a * w / 2, y: b * h / 2 }) });
     if (l.type === 'shape' || l.type === 'image' || l.type === 'filter' || (l.type === 'text' && l.dir === 'h')) {
@@ -1253,11 +1285,11 @@
   function hitLayer(p) {
     for (let i = doc.layers.length - 1; i >= 0; i--) {
       const l = doc.layers[i];
-      if (!l.visible || l.locked) continue;
+      if (!l.visible || l.locked || (l.type === 'filter' && l.target)) continue;
       const q = toLocal(l, p), { w, h } = layerSize(l), slop = 4 / view.s;
       if (!(Math.abs(q.x) <= w / 2 + slop && Math.abs(q.y) <= h / 2 + slop)) continue;
       // a filter is picked up by its edge or name tag, so clicks inside reach the layers under it
-      if (l.type === 'filter' && Math.abs(q.x) < w / 2 - 8 / view.s && Math.abs(q.y) < h / 2 - 8 / view.s && !(q.x < -w / 2 + 120 / view.s && q.y < -h / 2 + 18 / view.s)) continue;
+      if (l.type === 'filter' && Math.abs(q.x) < w / 2 - 8 / view.s && Math.abs(q.y) < h / 2 - 8 / view.s && !(showFilterTags && q.x < -w / 2 + 120 / view.s && q.y < -h / 2 + 18 / view.s)) continue;
       return l;
     }
     return null;
@@ -1303,6 +1335,7 @@
       if (Math.hypot(x - last[0], y - last[1]) * l.scale * view.s < 1.5) continue;   // closer than a screen pixel or so
       st.pts.push([+x.toFixed(2), +y.toFixed(2), st.pr ? ev.pressure || 0.5 : 1]);
     }
+    recentreDraw(l);   // the layer's box follows the strokes as they grow, so a line drawn left or up shows at once (the dots view clips to the box)
     requestRender();
   }
 
@@ -1512,10 +1545,29 @@
     const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('poster-maker-pro', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
     const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', mode), st = t.objectStore('kv'), r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }));
     const orTimeout = pr => Promise.race([pr, new Promise(r => setTimeout(() => r(null), 2000))]);   // a stuck database must not stop the app starting
-    return { get: k => orTimeout(tx('readonly', s => s.get(k))).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null) };
+    return { get: k => orTimeout(tx('readonly', s => s.get(k))).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null),
+      keys: () => orTimeout(tx('readonly', s => s.getAllKeys())).catch(() => null), del: k => tx('readwrite', s => s.delete(k)).catch(() => null) };
   })();
   let saveTimer = 0;
-  function autosave() { clearTimeout(saveTimer); saveTimer = setTimeout(() => idb.set('autosave', projectData()), 800); }
+  // Pictures are big and never change once added, so each is written once under its own key; the autosave itself (layers and
+  // settings) stays small and is cheap to rewrite after every change.
+  const savedAssets = new Set();
+  function autosave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const p = projectData(), ids = Object.keys(p.assets);
+      for (const id of ids) if (!savedAssets.has(id) && (await idb.set('asset:' + id, p.assets[id])) != null) savedAssets.add(id);
+      idb.set('autosave', { app: p.app, version: p.version, doc: p.doc, assetIds: ids.filter(id => savedAssets.has(id)), assets: Object.fromEntries(ids.filter(id => !savedAssets.has(id)).map(id => [id, p.assets[id]])) });
+    }, 800);
+  }
+  async function readAutosave() {
+    const saved = await idb.get('autosave');
+    if (!saved) return null;
+    saved.assets = saved.assets || {};
+    for (const id of saved.assetIds || []) { const src = await idb.get('asset:' + id); if (src) { saved.assets[id] = src; savedAssets.add(id); } }
+    idb.keys().then(ks => { for (const k of ks || []) if (typeof k === 'string' && k.startsWith('asset:') && !(saved.assetIds || []).includes(k.slice(6))) idb.del(k); });   // pictures no longer used
+    return saved;
+  }
 
   // something about the poster changed: redraw, rebuild the dots later, save later
   function changed(save = true) { requestRender(); scheduleDots(); updateInfo(); if (save) autosave(); }
@@ -1768,12 +1820,13 @@
     const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
     if (files.length) { e.preventDefault(); addImages(files); return; }
     const t = e.clipboardData.getData('text/plain');
+    if (layerClip && (t === CLIP_MARK || !t)) { e.preventDefault(); pasteLayers(); return; }
     if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<svg[\s>]/i.test(t)) { e.preventDefault(); addImages([new File([t], 'Pasted SVG.svg', { type: 'image/svg+xml' })]); return; }
     if (t) { e.preventDefault(); addLayer(newText({ text: t.slice(0, 2000) })); }
   });
 
   // ---------- selection, order ----------
-  function select(id) { selectIds(id ? [id] : [], id); }
+  function select(id) { if (id) anchorId = id; selectIds(id ? [id] : [], id); }
   function selectIds(ids, primary) {
     selSet = new Set(ids.filter(id => byId(id)));
     sel = primary && selSet.has(primary) ? primary : [...selSet].pop() ?? null;
@@ -1798,9 +1851,44 @@
       if (c.group) { if (!regroup.has(c.group)) regroup.set(c.group, uid()); c.group = regroup.get(c.group); }   // copies form their own group
       return c;
     });
+    const idMap = new Map(ms.map((l, i) => [l.id, copies[i].id]));
+    for (const c of copies) if (c.type === 'filter' && c.target) c.target = idMap.get(c.target) || c.target;   // a copied filter follows its copied layer
     doc.layers.splice(Math.max(...ms.map(l => doc.layers.indexOf(l))) + 1, 0, ...copies);
     selectIds(copies.map(c => c.id)); changed();
   }
+  // Copy / Cut / Paste (Ctrl+C, X, V): layers go to a clipboard of their own, with their pictures, so they can be pasted into another
+  // project too. A marker is put on the system clipboard so a later Ctrl+V knows the layers are still the latest thing copied.
+  const CLIP_MARK = 'poster-maker-pro layers';
+  let layerClip = null, pasteN = 0;
+  function copyLayers(e, cut) {
+    const ms = selected(); if (!ms.length) return false;
+    const a = {}; for (const l of ms) if (l.type === 'image' && assets.has(l.asset)) a[l.asset] = assets.get(l.asset).src;
+    layerClip = { layers: JSON.parse(JSON.stringify(ms)), assets: a }; pasteN = 0;
+    if (e && e.clipboardData) { e.clipboardData.setData('text/plain', CLIP_MARK); e.preventDefault(); }
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${ms.length} layer${ms.length === 1 ? '' : 's'}.`, 'ok');
+    if (cut) remove();
+    return true;
+  }
+  async function pasteLayers() {
+    if (!layerClip) return false;
+    checkpoint(); pasteN++;
+    for (const [id, src] of Object.entries(layerClip.assets)) if (!assets.has(id)) assets.set(id, { src, img: await loadImg(src) });
+    const regroup = new Map(), idMap = new Map(), off = 20 * pasteN;
+    const copies = layerClip.layers.map(l => {
+      const c = JSON.parse(JSON.stringify(l)); idMap.set(l.id, c.id = uid()); c.x += off; c.y += off; c.locked = false;
+      if (c.group) { if (!regroup.has(c.group)) regroup.set(c.group, uid()); c.group = regroup.get(c.group); }
+      return c;
+    });
+    for (const c of copies) if (c.type === 'filter' && c.target) c.target = idMap.get(c.target) || '';   // still aimed at its layer if that was copied too
+    const top = selSet.size ? Math.max(...selected().map(l => doc.layers.indexOf(l))) + 1 : doc.layers.length;
+    doc.layers.splice(top, 0, ...copies);
+    selectIds(copies.map(c => c.id)); changed();
+    setStatus(`Pasted ${copies.length} layer${copies.length === 1 ? '' : 's'}.`, 'ok');
+    return true;
+  }
+  const inField = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  window.addEventListener('copy', e => { if (!inField()) copyLayers(e, false); });
+  window.addEventListener('cut', e => { if (!inField()) copyLayers(e, true); });
   function remove() { if (!selSet.size) return; checkpoint(); doc.layers = doc.layers.filter(x => !selSet.has(x.id)); select(null); changed(); }
 
   // ---------- combining layers ----------
@@ -1878,6 +1966,18 @@
   const layerName = l => l.name || (l.type === 'text' ? (l.text.split('\n')[0] || 'Text').slice(0, 40) : l.type === 'shape' ? { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' }[l.kind]
     : l.type === 'code' ? (l.kind === 'qr' ? 'QR: ' : 'Barcode: ') + l.data.slice(0, 30) : l.type === 'draw' ? 'Drawing' : l.type === 'filter' ? 'Crunch: ' + FILTERS[l.kind] : 'Image');
   const LAYER_ICONS = { rect: '▭', ellipse: '◯', line: '―', qr: '▦', code128: '║' };
+  // a small picture for the layers list, made once per image (the list is rebuilt often, and a full-size data URL each time is slow)
+  function thumbOf(id) {
+    const a = assets.get(id); if (!a) return '';
+    if (!a.thumb) {
+      const k = Math.min(1, 64 / Math.max(a.img.naturalWidth, a.img.naturalHeight, 1)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(a.img.naturalWidth * k)); c.height = Math.max(1, Math.round(a.img.naturalHeight * k));
+      c.getContext('2d').drawImage(a.img, 0, 0, c.width, c.height);
+      a.thumb = c.toDataURL('image/png');
+    }
+    return a.thumb;
+  }
+  let anchorId = null;   // the layer a Shift-click in the list measures from
   function renderLayers() {
     const ul = $('layers'); ul.innerHTML = '';
     $('layerCount').textContent = doc.layers.length || '';
@@ -1888,7 +1988,7 @@
       if (l.group) li.title = 'In a group: click it on the page to pick up the whole group';
       li.draggable = true; li.dataset.id = l.id;
       const ic = document.createElement('span'); ic.className = 'ic';
-      if (l.type === 'image') ic.style.backgroundImage = `url(${assets.get(l.asset)?.src})`;
+      if (l.type === 'image') { const t = thumbOf(l.asset); if (t) ic.style.backgroundImage = `url(${t})`; }
       else ic.textContent = l.type === 'text' ? (l.dir === 'v' ? '縦' : 'T') : l.type === 'draw' ? '✎' : l.type === 'filter' ? '▒' : LAYER_ICONS[l.kind];
       if (l.invert === 'self' || l.invert === 'below') ic.style.cssText += ';background:#1d1d1b;color:#fff';
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = layerName(l); nm.title = 'Double-click to rename';
@@ -1899,11 +1999,21 @@
         inp.onblur = done; inp.onkeydown = k => { if (k.key === 'Enter') inp.blur(); if (k.key === 'Escape') { inp.value = layerName(l); inp.blur(); } };
       };
       const eye = document.createElement('button'); eye.className = 'tg' + (l.visible ? '' : ' off'); eye.textContent = l.visible ? '👁' : '—'; eye.title = l.visible ? 'Hide' : 'Show';
-      eye.onclick = ev => { ev.stopPropagation(); checkpoint(); l.visible = !l.visible; renderLayers(); changed(); };
+      // with several layers selected, the eye and the lock act on all of them
+      const targetsOf = () => selSet.has(l.id) && selSet.size > 1 ? selected() : [l];
+      eye.onclick = ev => { ev.stopPropagation(); checkpoint(); const v = !l.visible; for (const m of targetsOf()) m.visible = v; renderLayers(); changed(); };
       const lock = document.createElement('button'); lock.className = 'tg' + (l.locked ? ' off' : ''); lock.textContent = l.locked ? '🔒' : '🔓'; lock.title = l.locked ? 'Unlock' : 'Lock (can’t be dragged on the canvas)';
-      lock.onclick = ev => { ev.stopPropagation(); checkpoint(); l.locked = !l.locked; renderLayers(); requestRender(); };
+      lock.onclick = ev => { ev.stopPropagation(); checkpoint(); const v = !l.locked; for (const m of targetsOf()) m.locked = v; renderLayers(); renderProps(); requestRender(); };
       li.append(ic, nm, eye, lock);
-      li.onclick = ev => { if (ev.shiftKey || ev.ctrlKey || ev.metaKey) selectIds(selSet.has(l.id) ? [...selSet].filter(id => id !== l.id) : [...selSet, l.id], l.id); else select(l.id); };
+      li.onmousedown = ev => { if (ev.shiftKey) ev.preventDefault(); };   // no text highlighting while range-selecting
+      li.onclick = ev => {
+        if (ev.shiftKey && anchorId && byId(anchorId)) {   // Shift: everything from the last layer clicked down (or up) to this one
+          const order = [...doc.layers].reverse().map(m => m.id), a = order.indexOf(anchorId), b = order.indexOf(l.id);
+          const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+          selectIds(ev.ctrlKey || ev.metaKey ? [...new Set([...selSet, ...range])] : range, l.id);
+        } else if (ev.ctrlKey || ev.metaKey) { selectIds(selSet.has(l.id) ? [...selSet].filter(id => id !== l.id) : [...selSet, l.id], l.id); anchorId = l.id; }
+        else { select(l.id); anchorId = l.id; }
+      };
       li.ondragstart = ev => { ev.dataTransfer.setData('text/x-layer', l.id); ev.dataTransfer.effectAllowed = 'move'; };
       li.ondragover = ev => { if (!ev.dataTransfer.types.includes('text/x-layer')) return; ev.preventDefault(); const r = li.getBoundingClientRect(), above = ev.clientY < r.top + r.height / 2; li.classList.toggle('drop-above', above); li.classList.toggle('drop-below', !above); };
       li.ondragleave = () => li.classList.remove('drop-above', 'drop-below');
@@ -1993,16 +2103,19 @@
     ];
     if (l.type === 'filter') return [
       { h: 'Crunch' },
+      { k: 'target', label: 'Applies to', type: 'select', rebuild: true, options: () => [['', 'Everything below'], ...[...doc.layers].reverse().filter(m => m.type !== 'filter').map(m => [m.id, layerName(m)])] },
+      { type: 'note', when: f => f.target && !byId(f.target), text: 'The layer this was aimed at is gone, so it does nothing. Pick another layer, or Everything below.' },
       { k: 'kind', label: 'Effect', type: 'select', rebuild: true, options: Object.entries(FILTERS) },
       { k: 'size', label: l => ({ pixelate: 'Block size', noise: 'Grain', glitch: 'Band height', thicken: 'Spread', thin: 'Shrink', scanlines: 'Spacing' })[l.kind], type: 'range', min: 1, max: 64, step: 1, unit: ' dots' },
       { k: 'amount', label: l => ({ noise: 'Amount', glitch: 'Shift', scanlines: 'Thickness' })[l.kind], type: 'range', min: 0, max: 100, step: 1, unit: '%', when: l => ['noise', 'glitch', 'scanlines'].includes(l.kind) },
       { k: 'style', label: 'Blocks', type: 'seg', when: l => l.kind === 'pixelate', options: [['solid', 'Solid'], ['dither', 'Patterned']] },
       { k: 'style', label: 'Lines', type: 'seg', when: l => l.kind === 'scanlines', options: [['white', 'White'], ['black', 'Black']] },
       { type: 'buttons', label: 'Variation', when: l => l.kind === 'noise' || l.kind === 'glitch', items: [['🎲 Shuffle', () => setProp('seed', (Math.random() * 1e6) | 0), 'A different random pattern']] },
-      { k: 'w', label: 'Width', type: 'num', step: 1 }, { k: 'h', label: 'Height', type: 'num', step: 1 },
-      { type: 'buttons', label: 'Area', items: [['Whole page', () => { const f = L(); if (!f) return; checkpoint(); Object.assign(f, { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h, rot: 0 }); changed(); renderProps(); }]] },
-      { type: 'note', text: 'Crunches the dots of every layer below it, inside its box; layers above it are untouched. The effect shows in Print dots view. Drag its edge or name tag to move it; stack several for more.' },
-      ...common.filter(it => !['opacity', 'invert', 'print'].includes(it.k) && it.h !== 'Printing' && it.type !== 'note' && it.label !== 'Convert'),
+      { k: 'w', label: 'Width', type: 'num', step: 1, when: f => !f.target }, { k: 'h', label: 'Height', type: 'num', step: 1, when: f => !f.target },
+      { type: 'buttons', label: 'Area', when: f => !f.target, items: [['Whole page', () => { const f = L(); if (!f) return; checkpoint(); Object.assign(f, { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h, rot: 0 }); changed(); renderProps(); }]] },
+      { type: 'note', when: f => !f.target, text: 'Crunches the dots of every layer below it, inside its box; layers above it are untouched. The effect shows in Print dots view. Drag its edge or name tag to move it; stack several for more.' },
+      { type: 'note', when: f => f.target && byId(f.target), text: 'Crunches only that layer’s own dots, wherever it sits, and moves with it; everything else is untouched. The effect shows in Print dots view. Several filters can share a layer.' },
+      ...(l.target ? [] : common.filter(it => !['opacity', 'invert', 'print'].includes(it.k) && it.h !== 'Printing' && it.type !== 'note' && it.label !== 'Convert')),
     ];
     if (l.type === 'draw') return [
       { h: 'Drawing' },
@@ -2163,7 +2276,7 @@
         propInputs.push({ it, num: n });
       } else if (it.type === 'select') {
         const s = document.createElement('select');
-        for (const [v, t] of it.options) s.add(new Option(t, v));
+        for (const [v, t] of (typeof it.options === 'function' ? it.options(l) : it.options)) s.add(new Option(t, v));
         s.onchange = () => update(it, s.value);
         row.appendChild(s); propInputs.push({ it, el: s });
       } else if (it.type === 'check') {
@@ -2247,7 +2360,7 @@
 
   // ---------- font picker ----------
   const RECENT_KEY = 'poster-pro-recent-fonts';
-  let fontTarget = null, fontObserver = null;
+  let fontTarget = null;
   let fontLayers = [];   // the text layers a chosen font goes to
   function openFontPop(btn, layers) {
     fontTarget = btn; fontLayers = layers;
@@ -2257,32 +2370,52 @@
     pop.classList.add('on'); $('fontSearch').value = ''; buildFontList(); $('fontSearch').focus();
   }
   function closeFontPop() { $('fontPop').classList.remove('on'); fontTarget = null; }
+  // The list can hold hundreds of families, so only the rows in view exist, and a font file is fetched only once its row has stayed
+  // in view a moment (some are a megabyte), so scrolling and typing stay quick.
+  const FONT_ROW = 52, FONT_GRP = 26;
+  let fontRows = [], fontTops = [], fontPaint = 0, fontLoadTimer = 0, fontSample = '';
   function buildFontList() {
     const list = $('fontList'), q = $('fontSearch').value.trim().toLowerCase(), l = fontLayers[0] || L();
-    list.innerHTML = '';
-    if (fontObserver) fontObserver.disconnect();
-    fontObserver = new IntersectionObserver(ents => {
-      for (const en of ents) if (en.isIntersecting) { const f = regularOf(FAMILIES.get(en.target.dataset.fam)); ensureFace(f); fontObserver.unobserve(en.target); }
-    }, { root: list, rootMargin: '200px' });
-    const sample = l && l.text.trim() ? (l.upper ? l.text.toUpperCase() : l.text).split('\n')[0].slice(0, 24) : '';
-    const add = (fam, sub) => {
-      const f = regularOf(FAMILIES.get(fam)); if (!f) return;
-      const d = document.createElement('div'); d.className = 'f' + (l && l.font === fam ? ' cur' : ''); d.dataset.fam = fam;
-      const s = document.createElement('span'); s.className = 's'; s.textContent = sub && sample ? sample : fam;
-      s.style.fontFamily = f.id === null ? fam : `"pf${f.id}", system-ui`; s.style.fontWeight = f.weight; s.style.fontStyle = f.italic ? 'italic' : 'normal';
-      const n = document.createElement('span'); n.className = 'n'; n.textContent = `${fam} · ${FAMILIES.get(fam).length} style${FAMILIES.get(fam).length === 1 ? '' : 's'}`;
-      d.append(s, n);
-      d.onclick = () => { const ts = fontLayers.filter(t => byId(t.id)); if (!ts.length) return closeFontPop(); checkpoint(); for (const t of ts) { t.font = fam; t.fontStyle = regularOf(FAMILIES.get(fam)).style; } store.set(RECENT_KEY, [fam, ...store.get(RECENT_KEY, []).filter(x => x !== fam)].slice(0, 8)); closeFontPop(); changed(); renderProps(); };
-      list.appendChild(d); fontObserver.observe(d);
-    };
+    fontSample = l && l.text && l.text.trim() ? (l.upper ? l.text.toUpperCase() : l.text).split('\n')[0].slice(0, 24) : '';
     const fams = [...FAMILIES.keys()].filter(f => !q || f.toLowerCase().includes(q));
     const recent = store.get(RECENT_KEY, []).filter(f => FAMILIES.has(f) && (!q || f.toLowerCase().includes(q)));
-    if (recent.length && !q) { const g = document.createElement('div'); g.className = 'grp'; g.textContent = 'Recent'; list.appendChild(g); recent.forEach(f => add(f, true)); const g2 = document.createElement('div'); g2.className = 'grp'; g2.textContent = `All fonts (${fams.length})`; list.appendChild(g2); }
-    fams.forEach(f => add(f, true));
-    if (!fams.length) list.innerHTML = '<div class="hint" style="padding:10px">No installed font matches.</div>';
+    fontRows = [];
+    if (recent.length && !q) { fontRows.push({ grp: 'Recent' }, ...recent.map(fam => ({ fam }))); fontRows.push({ grp: `All fonts (${fams.length})` }); }
+    fontRows.push(...fams.map(fam => ({ fam })));
+    fontTops = []; let y = 0; for (const r of fontRows) { fontTops.push(y); y += r.grp ? FONT_GRP : FONT_ROW; }
+    list.innerHTML = '';
+    if (!fams.length) { list.innerHTML = '<div class="hint" style="padding:10px">No installed font matches.</div>'; return; }
+    const box = document.createElement('div'); box.id = 'fontBox'; box.style.height = y + 'px'; list.appendChild(box);
+    list.scrollTop = 0; paintFontList();
   }
-  $('fontSearch').oninput = buildFontList;
-  $('fontSearch').onkeydown = e => { if (e.key === 'Escape') closeFontPop(); if (e.key === 'Enter') { const f = $('fontList').querySelector('.f'); if (f) f.click(); } };
+  function paintFontList() {
+    const list = $('fontList'), box = $('fontBox'); if (!box) return;
+    const top = list.scrollTop, bot = top + list.clientHeight, l = fontLayers[0] || L();
+    let i = 0, lo = 0, hi = fontTops.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (fontTops[m] + (fontRows[m].grp ? FONT_GRP : FONT_ROW) <= top) lo = m + 1; else hi = m; }
+    i = Math.max(0, lo - 2);
+    box.innerHTML = '';
+    const seen = [];
+    for (; i < fontRows.length && fontTops[i] < bot + FONT_ROW * 2; i++) {
+      const r = fontRows[i], d = document.createElement('div');
+      d.style.top = fontTops[i] + 'px';
+      if (r.grp) { d.className = 'grp'; d.textContent = r.grp; box.appendChild(d); continue; }
+      const fam = r.fam, f = regularOf(FAMILIES.get(fam)); if (!f) continue;
+      d.className = 'f' + (l && l.font === fam ? ' cur' : ''); d.dataset.fam = fam;
+      const sp = document.createElement('span'); sp.className = 's'; sp.textContent = fontSample || fam;
+      sp.style.fontFamily = f.id === null ? fam : `"pf${f.id}", system-ui`; sp.style.fontWeight = f.weight; sp.style.fontStyle = f.italic ? 'italic' : 'normal';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = `${fam} · ${FAMILIES.get(fam).length} style${FAMILIES.get(fam).length === 1 ? '' : 's'}`;
+      d.append(sp, n);
+      d.onclick = () => { const ts = fontLayers.filter(t => byId(t.id)); if (!ts.length) return closeFontPop(); checkpoint(); for (const t of ts) { t.font = fam; t.fontStyle = regularOf(FAMILIES.get(fam)).style; } store.set(RECENT_KEY, [fam, ...store.get(RECENT_KEY, []).filter(x => x !== fam)].slice(0, 8)); closeFontPop(); changed(); renderProps(); };
+      box.appendChild(d); seen.push(f);
+    }
+    clearTimeout(fontLoadTimer);
+    fontLoadTimer = setTimeout(() => { for (const f of seen) ensureFace(f); }, 150);
+  }
+  $('fontList').addEventListener('scroll', () => { if (!fontPaint) fontPaint = requestAnimationFrame(() => { fontPaint = 0; paintFontList(); }); });
+  let fontSearchTimer = 0;
+  $('fontSearch').oninput = () => { clearTimeout(fontSearchTimer); fontSearchTimer = setTimeout(buildFontList, 90); };
+  $('fontSearch').onkeydown = e => { if (e.key === 'Escape') closeFontPop(); if (e.key === 'Enter') { clearTimeout(fontSearchTimer); buildFontList(); const f = $('fontList').querySelector('.f'); if (f) f.click(); } };
   $('fontRefresh').onclick = async () => { await loadFontList(true); buildFontList(); setStatus(`${FAMILIES.size} font families installed.`, 'ok'); };
   document.addEventListener('pointerdown', e => { if ($('fontPop').classList.contains('on') && !$('fontPop').contains(e.target) && e.target !== fontTarget) closeFontPop(); });
 
@@ -2407,6 +2540,10 @@
   function setView(m) { view.mode = m; for (const b of $('viewSeg').children) b.classList.toggle('on', b.dataset.v === m); store.set('poster-pro-view', m); if (m === 'dots') scheduleDots(); requestRender(); }
   $('zIn').onclick = () => zoomTo(view.s * 1.25); $('zOut').onclick = () => zoomTo(view.s / 1.25);
   let showOffPage = store.get('poster-pro-offpage', false);
+  let showFilterTags = store.get('poster-pro-filtertags', true) !== false;
+  function setFilterTags(on) { showFilterTags = on; store.set('poster-pro-filtertags', on); $('filterTags').textContent = 'Filter labels: ' + (on ? 'shown' : 'hidden'); $('filterTags').classList.toggle('on', on); requestRender(); }
+  $('filterTags').onclick = () => setFilterTags(!showFilterTags);
+  setFilterTags(showFilterTags);
   function setOffPage(on) { showOffPage = on; store.set('poster-pro-offpage', on); $('offPage').textContent = 'Off-page: ' + (on ? 'shown' : 'hidden'); $('offPage').classList.toggle('on', on); requestRender(); }
   $('offPage').onclick = () => setOffPage(!showOffPage);
   setOffPage(showOffPage);
@@ -2701,12 +2838,12 @@
   new ResizeObserver(resizeStage).observe($('stageWrap'));
   (async () => {
     await loadFontList();
-    const saved = await idb.get('autosave');
+    const saved = await readAutosave();
     let restored = false;
     if (saved) { try { await loadProject(saved); restored = true; } catch { restored = false; } }
     if (!restored) {
       applySize();
-      doc.layers.push(newText({ text: 'POSTER\nMAKER PRO', y: doc.h * 0.4, size: 92, box: 0, fill: 255, pad: 12 }));
+      doc.layers.push(newText({ text: 'POSTER\nMAKER PRO', y: doc.h * 0.4, size: 92, box: 0, fill: 255, pad: 12, fontStyle: (FAMILIES.get(defaultFamily()) || []).some(f => f.style === 'Bold') ? 'Bold' : 'Regular' }));
       doc.layers.push(newText({ text: 'drop images · add layers · any font', y: doc.h * 0.62, size: 20, font: FAMILIES.has('DejaVu Sans Mono') ? 'DejaVu Sans Mono' : defaultFamily() }));
     }
     syncDocControls(); renderLayers(); renderProps(); setView(store.get('poster-pro-view', 'design'));

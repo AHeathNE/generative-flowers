@@ -53,6 +53,9 @@
     #layers li:hover .tg { opacity: 1; }
     .layerBtns { display: flex; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
     .layerBtns button { flex: 1; padding: 5px 4px; }
+    .layerBtns.combine { padding-bottom: 0; }
+    .layerBtns.combine + .layerBtns { border-top: 0; padding-top: 4px; }
+    .layerBtns small { display: block; font-size: 10.5px; opacity: .65; }
     #stageWrap { position: relative; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; }
     #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
     #stage.panning { cursor: grabbing; }
@@ -129,6 +132,7 @@
   <button id="btnOpen" title="Open a saved project (Ctrl+O), including files saved by the old Poster Maker apps">Open…</button>
   <button id="btnSave" title="Save the project with its images as one file (Ctrl+S)">Save…</button>
   <button id="btnExport" title="Save what the preview shows as a PNG">Export PNG</button>
+  <button id="btnExportT" title="Save the printed dots as a PNG where white is see-through and only the black dots are kept">PNG, white clear</button>
   <input type="file" id="fileOpen" accept=".json,application/json" hidden>
   <span class="sep"></span>
   <button id="btnUndo" title="Undo (Ctrl+Z)" disabled>Undo</button>
@@ -147,10 +151,10 @@
       <div class="tools">
         <button id="addImage" title="Add one or more images (you can also drop or paste them)">🖼 Image…</button>
         <button id="addText" title="Add text (T)">T Text</button>
+        <button id="addPara" title="Add a paragraph: text held in a box that wraps and hides what does not fit (P)">¶ Paragraph</button>
         <button id="addRect">▭ Rectangle</button>
         <button id="addEllipse">◯ Ellipse</button>
         <button id="addLine">― Line</button>
-        <button id="addVText" title="Add vertical text">縦 Vertical</button>
         <button id="addDraw" title="Draw by hand (B). Drawing again on a selected drawing adds to it.">✎ Draw</button>
         <button id="addQR" title="Add a QR code">▦ QR code</button>
         <button id="addBar" title="Add a Code 128 barcode">║ Barcode</button>
@@ -162,6 +166,10 @@
       <h2>Layers <span class="grow"></span><span id="layerCount" style="text-transform:none;letter-spacing:0"></span></h2>
       <ul id="layers"></ul>
     </section>
+    <div class="layerBtns combine">
+      <button id="lGroup" title="Keep the layers editable, but move, scale and turn them together (Ctrl+G; Ctrl+Shift+G ungroups)">⧉ Group <small>Ctrl+G</small></button>
+      <button id="lMerge" title="Flatten the selected layers into one image (Ctrl+E; Undo splits them again)">⬒ Combine <small>Ctrl+E</small></button>
+    </div>
     <div class="layerBtns">
       <button id="lUp" title="Bring forward (Ctrl+])">▲</button>
       <button id="lDown" title="Send backward (Ctrl+[)">▼</button>
@@ -360,7 +368,14 @@
     const s = Math.round(Math.min(doc.tw, doc.th) / 8);
     return { ...baseLayer('text'),
       text: 'Text', font: defaultFamily(), fontStyle: 'Regular', size: s, track: 0, lead: 115, pad: 0, wrap: 0, dir: 'h', cols: 'rtl', arc: 0,
-      align: 'center', upper: false, fill: 0, stroke: 0, strokeFill: 255, box: -1, spin: 0, jitter: 0, seed: 1, ...over };
+      align: 'center', upper: false, fill: 0, stroke: 0, strokeFill: 255, box: -1, spin: 0, jitter: 0, seed: 1,
+      para: false, bw: Math.round(doc.tw * 0.7), bh: Math.round(doc.th * 0.3), ...over };
+  }
+  // a paragraph: text held in a box of its own. Words run onto the next line when the row is full; lines that don't fit the
+  // box's height stay hidden until the box is made taller (or the text smaller)
+  function newPara() {
+    return newText({ para: true, name: '', align: 'left', size: Math.max(8, Math.round(Math.min(doc.tw, doc.th) / 18)), lead: 120, pad: 0,
+      text: 'Type your paragraph here. Words move down to the next line when a row is full, and any lines that do not fit are hidden until you make the box taller.' });
   }
   function newShape(kind) {
     const s = Math.round(Math.min(doc.tw, doc.th) * 0.5);
@@ -438,7 +453,8 @@
   function setSpacing(g, px) { if (HAS_SPACING) g.letterSpacing = px + 'px'; }
   function textLayout(l) {
     const raw = resolve(l.text);
-    const key = [raw, l.font, l.fontStyle, l.size, l.track, l.lead, l.pad, l.wrap, l.dir, l.upper, l.arc, l.align, fontsVersion].join('\u0001');
+    const para = !!l.para && l.dir === 'h';
+    const key = [raw, l.font, l.fontStyle, l.size, l.track, l.lead, l.pad, l.wrap, l.dir, l.upper, l.arc, l.align, para, para ? l.bw : '', para ? l.bh : '', fontsVersion].join('\u0001');
     const c = layCache.get(l);
     if (c && c.key === key) return c;
     const g = mctx, track = l.size * l.track / 100, pad = l.size * l.pad / 100;
@@ -447,22 +463,34 @@
     const text = l.upper ? raw.toUpperCase() : raw;
     const paras = text.split('\n');
     let out;
-    if (l.dir === 'h' && l.arc) out = arcLayout(l, g, paras, track, asc, desc, pad);
+    if (l.dir === 'h' && l.arc && !para) out = arcLayout(l, g, paras, track, asc, desc, pad);
     else if (l.dir === 'h') {
       const width = s => s ? g.measureText(s).width - (HAS_SPACING ? track : 0) : 0;
-      const lines = [];
+      let lines = [], hidden = 0;
+      const lineH = l.size * l.lead / 100, wrapW = para ? Math.max(1, l.bw - 2 * pad) : l.wrap;
       for (const p of paras) {
-        if (!(l.wrap > 0)) { lines.push(p); continue; }
+        if (!(wrapW > 0)) { lines.push(p); continue; }
         let cur = '';
         for (const word of p.split(/(\s+)/)) {
           const next = cur + word;
-          if (cur.trim() && width(next.trimEnd()) > l.wrap) { lines.push(cur.trimEnd()); cur = word.trimStart(); } else cur = next;
+          if (cur.trim() && width(next.trimEnd()) > wrapW) { lines.push(cur.trimEnd()); cur = word.trimStart(); } else cur = next;
+          if (para && width(cur) > wrapW) {   // one word wider than the box: break it where the row runs out
+            const gs = graphemes(cur); let piece = '';
+            for (const ch of gs) { if (piece && width(piece + ch) > wrapW) { lines.push(piece); piece = ''; } piece += ch; }
+            cur = piece;
+          }
         }
         lines.push(cur.trimEnd());
       }
-      const widths = lines.map(width), lineH = l.size * l.lead / 100;
-      const cw = Math.max(l.wrap > 0 ? l.wrap : 0, ...widths, 1), ch = asc + desc + (lines.length - 1) * lineH;
-      out = { lines, widths, lineH, asc, desc, track, pad, cw, ch };
+      let cw, ch;
+      if (para) {   // only the rows that fit the box are drawn; the rest wait for a taller box
+        cw = wrapW; ch = Math.max(1, l.bh - 2 * pad);
+        const room = Math.max(1, Math.floor((ch - asc - desc) / lineH) + 1);
+        hidden = Math.max(0, lines.length - room); lines = lines.slice(0, room);
+      }
+      const widths = lines.map(width);
+      if (!para) { cw = Math.max(l.wrap > 0 ? l.wrap : 0, ...widths, 1); ch = asc + desc + (lines.length - 1) * lineH; }
+      out = { lines, widths, lineH, asc, desc, track, pad, cw, ch, hidden };
     } else {
       const cols = paras.map(graphemes), step = l.size + track, colStep = l.size * l.lead / 100;
       const longest = Math.max(1, ...cols.map(c => c.length));
@@ -1179,6 +1207,11 @@
       const cs = corners(l).map(sc);
       ctx.strokeStyle = l.locked ? '#999' : '#2f6fed'; ctx.lineWidth = 1.5;
       ctx.beginPath(); cs.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
+      if (l.type === 'text' && l.para && textLayout(l).hidden > 0) {   // a paragraph with text that does not fit
+        const n = textLayout(l).hidden, lab = `▾ ${n} hidden line${n === 1 ? '' : 's'}`, a = cs.reduce((m, q) => q.y > m.y ? q : m, cs[0]);
+        ctx.font = '600 11px system-ui'; const tw = ctx.measureText(lab).width;
+        ctx.fillStyle = '#e8590c'; ctx.fillRect(a.x - 2, a.y + 6, tw + 10, 17); ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText(lab, a.x + 3, a.y + 9);
+      }
       if (!l.locked) for (const h of handles(l)) {
         const p = sc(h.p);
         ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2f6fed';
@@ -1275,7 +1308,7 @@
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push({ kind: 'corner', a, b, p: toWorld(l, { x: a * w / 2, y: b * h / 2 }) });
     if (l.type === 'shape' || l.type === 'image' || l.type === 'filter' || (l.type === 'text' && l.dir === 'h')) {
       out.push({ kind: 'side', a: 1, b: 0, p: toWorld(l, { x: w / 2, y: 0 }) }, { kind: 'side', a: -1, b: 0, p: toWorld(l, { x: -w / 2, y: 0 }) });
-      if ((l.type === 'shape' && l.kind !== 'line') || l.type === 'image' || l.type === 'filter') out.push({ kind: 'side', a: 0, b: 1, p: toWorld(l, { x: 0, y: h / 2 }) }, { kind: 'side', a: 0, b: -1, p: toWorld(l, { x: 0, y: -h / 2 }) });
+      if ((l.type === 'shape' && l.kind !== 'line') || l.type === 'image' || l.type === 'filter' || (l.type === 'text' && l.para)) out.push({ kind: 'side', a: 0, b: 1, p: toWorld(l, { x: 0, y: h / 2 }) }, { kind: 'side', a: 0, b: -1, p: toWorld(l, { x: 0, y: -h / 2 }) });
     }
     out.push({ kind: 'rot', p: toWorld(l, { x: 0, y: -h / 2 - 26 * k }) });
     return out;
@@ -1490,6 +1523,12 @@
       const ns = layerSize(l), off = fromCentre ? { x: 0, y: 0 } : { x: h.a * ns.w / 2, y: h.b * ns.h / 2 };
       const c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
       l.x = anchor.x + off.x * c - off.y * s; l.y = anchor.y + off.x * s + off.y * c;
+    } else if (h.kind === 'corner' && l.type === 'text' && l.para) {   // a paragraph's corner resizes its box; the type stays the same size
+      const w = Math.max(20, (fromCentre ? 2 : 1) * q.x * h.a), hh = Math.max(20, (fromCentre ? 2 : 1) * q.y * h.b);
+      l.bw = Math.round(w); l.bh = Math.round(hh);
+      const ns = layerSize(l), off = fromCentre ? { x: 0, y: 0 } : { x: h.a * ns.w / 2, y: h.b * ns.h / 2 };
+      const c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
+      l.x = anchor.x + off.x * c - off.y * s; l.y = anchor.y + off.x * s + off.y * c;
     } else if (h.kind === 'corner') {
       const dia = { x: q0.x, y: q0.y }, len2 = dia.x * dia.x + dia.y * dia.y || 1;
       const k = Math.max(0.02, (q.x * dia.x + q.y * dia.y) / len2);
@@ -1500,7 +1539,8 @@
     } else {
       const along = h.a ? q.x * h.a : q.y * h.b;
       const full = Math.max(4, fromCentre ? 2 * along : along);
-      if (l.type === 'text') l.wrap = Math.max(l.size * 0.5, full - 2 * l.size * l.pad / 100);
+      if (l.type === 'text' && l.para) { if (h.a) l.bw = Math.max(20, Math.round(full)); else l.bh = Math.max(20, Math.round(full)); }
+      else if (l.type === 'text') l.wrap = Math.max(l.size * 0.5, full - 2 * l.size * l.pad / 100);
       else if (l.type === 'image') { const base = imageBase(l); if (h.a) l.sx = full / base.w; else l.sy = full / base.h; }
       else if (h.a) l.w = Math.round(full); else l.h = Math.round(full);
       const ns = layerSize(l), c = Math.cos(s0.rot * RAD), s = Math.sin(s0.rot * RAD);
@@ -1519,7 +1559,7 @@
       l.module = Math.max(1, Math.round(s0.module * k));
       const kk = l.module / s0.module; l.barH = Math.max(8, Math.round(s0.barH * kk)); l.capSize = Math.max(8, Math.round(s0.capSize * kk));
     }
-    else if (l.type === 'text') { l.size = Math.max(2, +(s0.size * k).toFixed(1)); l.stroke = +(s0.stroke * k).toFixed(1); if (s0.wrap) l.wrap = s0.wrap * k; }
+    else if (l.type === 'text') { l.size = Math.max(2, +(s0.size * k).toFixed(1)); l.stroke = +(s0.stroke * k).toFixed(1); if (s0.wrap) l.wrap = s0.wrap * k; if (s0.para) { l.bw = s0.bw * k; l.bh = s0.bh * k; } }
     else if (l.type === 'filter') { l.w = Math.max(1, Math.round(s0.w * k)); l.h = Math.max(1, Math.round(s0.h * k)); }
     else { l.w = Math.max(1, Math.round(s0.w * k)); l.h = Math.max(1, Math.round(s0.h * k)); l.stroke = +(s0.stroke * k).toFixed(1); l.radius = s0.radius * k; }
   }
@@ -1713,6 +1753,17 @@
     setStatus(`Exported ${a.download} (${c.width} × ${c.height}).`, 'ok');
   };
 
+  // the printed dots as a PNG with the white left clear: black dots stay, everything white is transparent
+  $('btnExportT').onclick = () => {
+    if (!fontsReady()) return setStatus('Fonts are still loading, try again in a moment.', 'error');
+    const p = buildPrint(), c = document.createElement('canvas'); c.width = p.w; c.height = p.h;
+    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h), u = new Uint32Array(im.data.buffer);
+    for (let i = 0; i < p.bits.length; i++) u[i] = p.bits[i] ? 0xff000000 : 0;
+    g.putImageData(im, 0, 0);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'poster-transparent.png'; a.click();
+    setStatus(`Exported poster-transparent.png (${c.width} × ${c.height}), white is transparent.`, 'ok');
+  };
+
   // ---------- adding layers ----------
   function newImageBase(asset) {
     return { ...baseLayer('image'), asset, name: 'Image', print: 'photo',
@@ -1791,7 +1842,7 @@
   $('addImage').onclick = () => $('fileImage').click();
   $('fileImage').onchange = e => { addImages(e.target.files); e.target.value = ''; };
   $('addText').onclick = () => addLayer(newText());
-  $('addVText').onclick = () => addLayer(newText({ text: '縦書き', dir: 'v', size: Math.round(Math.min(doc.tw, doc.th) / 7), font: ['Noto Sans CJK JP', 'Noto Serif CJK JP', ...FAMILIES.keys()].find(f => FAMILIES.has(f) && /CJK|Gothic|Mincho/.test(f)) || defaultFamily() }));
+  $('addPara').onclick = () => addLayer(newPara());
   $('addRect').onclick = () => addLayer(newShape('rect'));
   $('addEllipse').onclick = () => addLayer(newShape('ellipse'));
   $('addLine').onclick = () => addLayer(newShape('line'));
@@ -1962,6 +2013,10 @@
     setStatus(`Split into ${letters.length} letters, grouped. Click one in the layers list (or Shift-click on the page) to turn it alone; “Turn each” turns them all.`, 'ok');
   }
   $('lUp').onclick = () => move(1); $('lDown').onclick = () => move(-1); $('lDup').onclick = duplicate; $('lDel').onclick = remove;
+  // the Group button turns into Ungroup when what is selected is exactly one group
+  const isOneGroup = () => { const ms = selected(); return ms.length > 0 && ms.every(m => m.group && m.group === ms[0].group) && ms.length === groupOf(ms[0]).length; };
+  $('lGroup').onclick = () => isOneGroup() ? ungroupSel() : groupSel();
+  $('lMerge').onclick = mergeSel;
 
   const layerName = l => l.name || (l.type === 'text' ? (l.text.split('\n')[0] || 'Text').slice(0, 40) : l.type === 'shape' ? { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' }[l.kind]
     : l.type === 'code' ? (l.kind === 'qr' ? 'QR: ' : 'Barcode: ') + l.data.slice(0, 30) : l.type === 'draw' ? 'Drawing' : l.type === 'filter' ? 'Crunch: ' + FILTERS[l.kind] : 'Image');
@@ -1989,7 +2044,7 @@
       li.draggable = true; li.dataset.id = l.id;
       const ic = document.createElement('span'); ic.className = 'ic';
       if (l.type === 'image') { const t = thumbOf(l.asset); if (t) ic.style.backgroundImage = `url(${t})`; }
-      else ic.textContent = l.type === 'text' ? (l.dir === 'v' ? '縦' : 'T') : l.type === 'draw' ? '✎' : l.type === 'filter' ? '▒' : LAYER_ICONS[l.kind];
+      else ic.textContent = l.type === 'text' ? (l.dir === 'v' ? '縦' : l.para ? '¶' : 'T') : l.type === 'draw' ? '✎' : l.type === 'filter' ? '▒' : LAYER_ICONS[l.kind];
       if (l.invert === 'self' || l.invert === 'below') ic.style.cssText += ';background:#1d1d1b;color:#fff';
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = layerName(l); nm.title = 'Double-click to rename';
       nm.ondblclick = ev => {
@@ -2029,6 +2084,10 @@
       ul.appendChild(li);
     }
     ['lUp', 'lDown', 'lDup', 'lDel'].forEach(id => $(id).disabled = !selSet.size);
+    const un = isOneGroup();
+    $('lGroup').innerHTML = un ? '⧉ Ungroup <small>Ctrl+Shift+G</small>' : '⧉ Group <small>Ctrl+G</small>';
+    $('lGroup').disabled = !un && selected().length < 2;
+    $('lMerge').disabled = selected().filter(l => l.visible && l.type !== 'filter').length < 2;
   }
 
   // ---------- properties panel ----------
@@ -2083,17 +2142,20 @@
       { k: 'text', type: 'textarea' },
       { type: 'font' },
       { k: 'size', label: 'Size', type: 'range', min: 4, max: 600, step: 0.5, log: true, unit: ' dots' },
+      { k: 'para', label: 'Paragraph box', type: 'check', rebuild: true, when: l => l.dir === 'h' },
+      { k: 'bw', label: 'Box width', type: 'num', step: 1, when: l => l.para && l.dir === 'h' }, { k: 'bh', label: 'Box height', type: 'num', step: 1, when: l => l.para && l.dir === 'h' },
+      { type: 'note', when: l => l.para && l.dir === 'h', text: l => { const h = textLayout(l).hidden; return h ? `${h} line${h === 1 ? '' : 's'} of text hidden: make the box taller (drag its bottom edge) or the text smaller to show ${h === 1 ? 'it' : 'them'}.` : 'All the text fits. Drag a side or corner handle to resize the box; the text wraps to fit and rows that do not fit are hidden.'; } },
       { k: 'dir', label: 'Direction', type: 'seg', rebuild: true, options: [['h', 'Horizontal'], ['v', 'Vertical']] },
       { k: 'cols', label: 'Columns', type: 'seg', when: l => l.dir === 'v', options: [['rtl', 'Right → left'], ['ltr', 'Left → right']] },
       { k: 'align', label: 'Align', type: 'seg', options: l => l.dir === 'v' ? [['left', 'Top'], ['center', 'Middle'], ['right', 'Bottom']] : [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] },
+      { k: 'upper', label: 'All caps', type: 'check' },
       { k: 'track', label: 'Spacing', type: 'range', min: -30, max: 100, step: 0.5, unit: '%' },
       { k: 'lead', label: l => l.dir === 'v' ? 'Column gap' : 'Leading', type: 'range', min: 50, max: 250, step: 1, unit: '%' },
-      { k: 'wrap', label: 'Wrap width', type: 'num', step: 1, when: l => l.dir === 'h' && !l.arc, hint: '0 = no wrapping; or drag a side handle' },
-      { k: 'arc', label: 'Curve', type: 'range', min: -360, max: 360, step: 1, unit: '°', rebuild: true, when: l => l.dir === 'h', after: [['Straight', () => setProp('arc', 0)]] },
+      { k: 'wrap', label: 'Wrap width', type: 'num', step: 1, when: l => l.dir === 'h' && !l.arc && !l.para, hint: '0 = no wrapping; or drag a side handle' },
+      { k: 'arc', label: 'Curve', type: 'range', min: -360, max: 360, step: 1, unit: '°', rebuild: true, when: l => l.dir === 'h' && !l.para, after: [['Straight', () => setProp('arc', 0)]] },
       { k: 'spin', label: 'Spin letters', type: 'range', min: -180, max: 180, step: 1, unit: '°', after: [['0', () => setProp('spin', 0), 'Upright again']] },
       { k: 'jitter', label: 'Random spin', type: 'range', min: 0, max: 180, step: 1, unit: '°', after: [['🎲', () => setProp('seed', (Math.random() * 1e6) | 0), 'Shuffle the random turns']] },
       { type: 'buttons', label: 'Letters', items: [['Split into letters', splitLetters, 'One layer per letter, grouped, to move and turn each one by hand'], ['Rasterize', rasterizeSel, 'Turn this text into an image (Undo brings the text back)']] },
-      { k: 'upper', label: 'Capitals', type: 'check' },
       { k: 'fill', label: 'Colour', type: 'gray' },
       { k: 'stroke', label: 'Outline', type: 'range', min: 0, max: 40, step: 0.5, unit: ' dots' },
       { k: 'strokeFill', label: 'Outline col.', type: 'gray', when: l => l.stroke > 0 },
@@ -2162,7 +2224,7 @@
 
   let propInputs = [], lastCaret = null;   // lastCaret: where the text cursor was, for inserting {{column}}
   let propShown = null, propTargets = [];   // the layer whose values the panel shows, and the layers its changes go to
-  const MULTI_TEXT_KEYS = new Set(['size', 'dir', 'cols', 'align', 'track', 'lead', 'arc', 'spin', 'jitter', 'upper', 'fill', 'stroke', 'strokeFill', 'box', 'pad', 'opacity', 'invert']);
+  const MULTI_TEXT_KEYS = new Set(['size', 'dir', 'para', 'bw', 'bh', 'cols', 'align', 'track', 'lead', 'arc', 'spin', 'jitter', 'upper', 'fill', 'stroke', 'strokeFill', 'box', 'pad', 'opacity', 'invert']);
   function scaleTexts(k) {
     checkpoint('p:multi-size');
     for (const t of propTargets) if (t.type === 'text') { t.size = clamp(+(t.size * k).toFixed(1), 2, 2000); t.stroke = +(t.stroke * k).toFixed(1); if (t.wrap) t.wrap *= k; }
@@ -2296,7 +2358,8 @@
       } else if (it.type === 'buttons') {
         for (const [t, fn, title] of it.items) { const b = document.createElement('button'); b.textContent = t; if (title) b.title = title; b.onclick = fn; row.appendChild(b); }
       } else if (it.type === 'note') {
-        row.className = 'hint'; row.textContent = it.text;
+        row.className = 'hint'; row.textContent = typeof it.text === 'function' ? it.text(l) : it.text;
+        if (typeof it.text === 'function') propInputs.push({ it, note: row });
       }
       sec.appendChild(row);
     }
@@ -2305,6 +2368,7 @@
   function syncPropValues() {
     const l = propShown; if (!l || !byId(l.id)) return;
     for (const p of propInputs) {
+      if (p.note) { p.note.textContent = p.it.text(l); continue; }
       const v = getK(l, p.it.k);
       if (p.el && document.activeElement !== p.el) {
         if (p.check) p.el.checked = !!v;
@@ -2819,6 +2883,7 @@
     if (e.key === '-') { zoomTo(view.s / 1.25); return; }
     if (e.key === 'Escape') { if ($('patGuide').classList.contains('on')) closePatGuide(); else if ($('previewWrap').classList.contains('on')) $('previewWrap').classList.remove('on'); else if (drawMode) setDrawMode(false); else select(null); return; }
     if (!mod && k === 't') { $('addText').click(); return; }
+    if (!mod && k === 'p') { $('addPara').click(); return; }
     if (!mod && k === 'h') { setOffPage(!showOffPage); return; }
     if (!mod && k === 'g') { setGrid({ show: !doc.grid.show }); return; }
     if (!mod && k === 'b') { setDrawMode(!drawMode || brush.erase); if (brush.erase) { brush.erase = false; saveBrush(); renderProps(); } return; }

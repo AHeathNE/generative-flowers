@@ -229,7 +229,9 @@
       <div class="row"><label>Width</label><select id="thWidth" title="How many dots across the roll or label">
         <option value="576">576 dots · Epson 80 mm roll</option><option value="832">832 dots · Zebra 4 in label</option><option value="384">384 dots · 58 mm roll</option></select></div>
       <div class="row"><label>Dither</label><select id="thDither" title="How grey becomes black dots"><option value="floyd">Floyd–Steinberg (full range)</option><option value="atkinson">Atkinson (punchy)</option><option value="ordered">Ordered (halftone)</option></select></div>
-      <div class="row"><label>Colour</label><label><input type="checkbox" id="thColour"> Show each ink in colour</label></div>
+      <div class="row"><label>Colour</label><label><input type="checkbox" id="thColour"> Show in colour</label></div>
+      <div class="row"><label>Dots</label><select id="thStyle" title="How the colour is put on the dots">
+        <option value="tinted">Same dots as the black version, in colour</option><option value="planes">Each ink dithered on its own</option></select></div>
       <div class="hint">The design is drawn again at this many dots across and turned into black dots, as the thermal printer would print it. Use Export to save it as a PNG.</div>
     </section>
     <section>
@@ -1435,7 +1437,7 @@
     }
   }
   // ---------- thermal version: drawn again at the roll's width and turned into black dots ----------
-  const thermalOpts = { width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
+  const thermalOpts = { style: store.get('poster-studio-thstyle', 'tinted'), width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
   let thermal = null, thermalTimer = 0;
   function renderThermal(Wd, dither) {
     const f = Wd / doc.w, H = Math.max(1, Math.round(doc.h * f)), n = Wd * H, c = document.createElement('canvas');
@@ -1455,10 +1457,21 @@
       for (const k of doc.inks) { const a = cov.get(k)[i], rgb = INKS[k].rgb; r *= 1 - a * (1 - rgb[0] / 255); gg *= 1 - a * (1 - rgb[1] / 255); b *= 1 - a * (1 - rgb[2] / 255); }
       lum[i] = 255 * (0.299 * r + 0.587 * gg + 0.114 * b);
     }
-    const black = bitsToCanvas({ w: Wd, h: H, bits: ditherGray(lum, Wd, H, dither) });
+    const lbits = ditherGray(lum, Wd, H, dither), black = bitsToCanvas({ w: Wd, h: H, bits: lbits });
+    // the same dots as the black version, each one in the full-strength colour of the inks under it
+    const tint = document.createElement('canvas'); tint.width = Wd; tint.height = H;
+    const tg = tint.getContext('2d'), tim = tg.createImageData(Wd, H), tu = new Uint32Array(tim.data.buffer), ks = doc.inks, cv = ks.map(k => cov.get(k)), rg = ks.map(k => INKS[k].rgb);
+    for (let i = 0; i < n; i++) {
+      if (!lbits[i]) { tu[i] = 0xffffffff; continue; }
+      let m = 0; for (let j = 0; j < ks.length; j++) if (cv[j][i] > m) m = cv[j][i];
+      let r = 1, gg = 1, b = 1;
+      if (m > 0) for (let j = 0; j < ks.length; j++) { const a = cv[j][i] / m; r *= 1 - a * (1 - rg[j][0] / 255); gg *= 1 - a * (1 - rg[j][1] / 255); b *= 1 - a * (1 - rg[j][2] / 255); }
+      tu[i] = (0xff000000 | Math.round(b * 255) << 16 | Math.round(gg * 255) << 8 | Math.round(r * 255)) >>> 0;
+    }
+    tg.putImageData(tim, 0, 0);
     const inkC = new Map(); for (const k of doc.inks) inkC.set(k, bitsToCanvas({ w: Wd, h: H, bits: bits.get(k) }, undefined, INKS[k].rgb));
     const col = composeInto(document.createElement('canvas'), Wd, H, inkC);
-    return { w: Wd, h: H, black, col, bits: ditherGray(lum, Wd, H, dither) };
+    return { w: Wd, h: H, black, col, tint, bits: lbits };
   }
   function scheduleThermal() {
     clearTimeout(thermalTimer);
@@ -1469,7 +1482,7 @@
       requestRender();
     }, 150);
   }
-  const thermalCanvas = () => thermal ? (thermalOpts.colour ? thermal.col : thermal.black) : null;
+  const thermalCanvas = () => thermal ? (thermalOpts.colour ? (thermalOpts.style === 'tinted' ? thermal.tint : thermal.col) : thermal.black) : null;
   // the page as it looks now, as one picture, for drawing the repeats around it
   let snap = null, snapAt = 0, docVer = 0;
   function pageSnapshot() {
@@ -2768,6 +2781,7 @@
   $('thWidth').value = String(thermalOpts.width); $('thDither').value = thermalOpts.dither; $('thColour').checked = thermalOpts.colour;
   $('thWidth').onchange = () => { thermalOpts.width = +$('thWidth').value; store.set('poster-studio-thwidth', thermalOpts.width); scheduleThermal(); };
   $('thDither').onchange = () => { thermalOpts.dither = $('thDither').value; store.set('poster-studio-thdither', thermalOpts.dither); scheduleThermal(); };
+  $('thStyle').value = thermalOpts.style; $('thStyle').onchange = () => { thermalOpts.style = $('thStyle').value; store.set('poster-studio-thstyle', thermalOpts.style); requestRender(); };
   $('thColour').onchange = () => { thermalOpts.colour = $('thColour').checked; store.set('poster-studio-thcolour', thermalOpts.colour); requestRender(); };
   $('paperSel').onchange = () => { checkpoint(); doc.paper = $('paperSel').value; recompose(); autosave(); };
   $('rulersOn').checked = store.get('poster-studio-rulers', true);
@@ -2922,7 +2936,7 @@
       if ($('exThermal').checked) {
         const th = renderThermal(thermalOpts.width, thermalOpts.dither), kk = thermalOpts.width;
         files.push({ name: `poster-thermal-${kk}.png`, data: new Uint8Array(await (await toBlob(th.black)).arrayBuffer()) });
-        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour.png`, data: new Uint8Array(await (await toBlob(th.col)).arrayBuffer()) });
+        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour.png`, data: new Uint8Array(await (await toBlob(thermalOpts.style === 'tinted' ? th.tint : th.col)).arrayBuffer()) });
       }
       if ($('exSeps').checked) for (const [i, [k, c]] of seps.entries()) files.push({ name: `poster-${String(i + 1).padStart(2, '0')}-${slug(INKS[k].name)}.png`, data: new Uint8Array(await (await toBlob(c)).arrayBuffer()) });
       if ($('exPdf').checked) files.push({ name: 'poster-separations.pdf', data: new Uint8Array(await (await makePdf(seps.map(x => x[1]))).arrayBuffer()) });

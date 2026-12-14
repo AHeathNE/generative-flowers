@@ -880,7 +880,7 @@
     });
     doc.layers.splice(at, 1, ...copies);
     selectIds(copies.map(c => c.id)); renderLayers(); renderProps(); changed();
-    setStatus(`Split into ${keys.length} inks (grouped). Change the inks in the Inks panel and the split follows; Undo puts the single picture back.`, 'ok');
+    setStatus(`Split into ${keys.length} inks (grouped). Swap an ink in the Inks panel and the split follows. To use more inks, Undo and split again; Undo also puts the single picture back.`, 'ok');
   }
   function drawImageLayer(g, l, exact) {
     const a = assets.get(l.asset);

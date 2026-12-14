@@ -243,7 +243,7 @@
     </section>
     <section>
       <h2>Shortcuts</h2>
-      <div class="hint">Scroll to zoom · drag empty space, <kbd>Space</kbd>-drag or middle-drag to pan · <kbd>Ctrl 0</kbd> fit · <kbd>Ctrl 1</kbd> actual dots · arrows nudge (<kbd>Shift</kbd> ×10) · <kbd>Shift</kbd> while rotating snaps 15° · <kbd>Alt</kbd> while scaling scales from the centre · double-click text to edit · <kbd>Shift</kbd>-click or <kbd>Shift</kbd>-drag to select several · <kbd>Ctrl G</kbd> group, <kbd>Ctrl E</kbd> merge, <kbd>Ctrl A</kbd> all · <kbd>G</kbd> grid · <kbd>H</kbd> show/hide what's off the page · <kbd>B</kbd> draw, <kbd>E</kbd> eraser, <kbd>Esc</kbd> stop drawing.</div>
+      <div class="hint">Scroll to zoom · drag empty space, <kbd>Space</kbd>-drag or middle-drag to pan · <kbd>Ctrl 0</kbd> fit · <kbd>Ctrl 1</kbd> actual dots · arrows nudge (<kbd>Shift</kbd> ×10) · <kbd>Shift</kbd> while rotating snaps 15° · <kbd>Alt</kbd> while scaling scales from the centre · double-click text to edit · <kbd>Shift</kbd>-click or <kbd>Shift</kbd>-drag to select several · <kbd>Ctrl G</kbd> group, <kbd>Ctrl E</kbd> merge, <kbd>Ctrl A</kbd> all · <kbd>Ctrl C</kbd> copy, <kbd>Ctrl X</kbd> cut, <kbd>Ctrl V</kbd> paste layers · <kbd>Ctrl D</kbd> duplicate · <kbd>G</kbd> grid · <kbd>H</kbd> show/hide what's off the page · <kbd>B</kbd> draw, <kbd>E</kbd> eraser, <kbd>Esc</kbd> stop drawing.</div>
     </section>
   </aside>
 </main>
@@ -1003,7 +1003,7 @@
   const customDefs = () => Object.entries(userTiles).map(([k, t]) => ({ id: 't:' + k, t: 'pat', kind: 't:' + k, dens: false, name: t.name || 'My pattern', grp: 'My patterns', custom: k }));
   const allBrushDefs = () => { const i = BRUSH_DEFS.findIndex(d => d.grp === 'Stamps'); return [...BRUSH_DEFS.slice(0, i), ...customDefs(), ...BRUSH_DEFS.slice(i)]; };
   const defOf = id => allBrushDefs().find(d => d.id === id) || BRUSH_DEFS[0];
-  const patOn = l => !!(l.pat && l.pat.kind !== 'none');
+  const patOn = l => !!(l.pat && l.pat.kind !== 'none' && !(l.pat.kind.startsWith('t:') && !tileOf(l.pat.kind.slice(2))));   // a deleted pattern counts as none
   const patTiles = new Map();
   // one repeating tile (8 cells square, which every pattern divides evenly), black dots on white or on see-through
   function patTile(p) {
@@ -2093,6 +2093,7 @@
     addImages(e.dataTransfer.files, p);
   });
   window.addEventListener('paste', e => {
+    clearTimeout(clipTimers.paste);
     if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
     const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
     if (files.length) { e.preventDefault(); addImages(files); return; }
@@ -2164,8 +2165,12 @@
     return true;
   }
   const inField = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  window.addEventListener('copy', e => { if (!inField()) copyLayers(e, false); });
-  window.addEventListener('cut', e => { if (!inField()) copyLayers(e, true); });
+  // The browser sends copy / cut / paste events when it can. When it doesn't (some app windows, remote screens), the keys themselves do the job a moment later.
+  const clipTimers = {};
+  const clipEvent = (name, fn) => window.addEventListener(name, e => { clearTimeout(clipTimers[name]); if (!inField()) fn(e); });
+  clipEvent('copy', e => copyLayers(e, false));
+  clipEvent('cut', e => copyLayers(e, true));
+  const clipKey = (name, fn) => { clearTimeout(clipTimers[name]); clipTimers[name] = setTimeout(fn, 150); };
   function remove() { if (!selSet.size) return; checkpoint(); doc.layers = doc.layers.filter(x => !selSet.has(x.id)); select(null); changed(); }
 
   // ---------- combining layers ----------
@@ -3079,7 +3084,8 @@
     renderProps(); changed(); setStatus(`Saved the pattern “${name}”. It is in the brush list under My patterns and in a shape's Pattern menu.`, 'ok');
   };
   $('tdDelete').onclick = () => {
-    if (!ed.id || !confirm('Delete this pattern? Strokes and shapes that use it will stop showing it.')) return;
+    if (!ed.id || !confirm('Delete this pattern? Shapes that use it go back to a plain fill, and strokes drawn with it become plain strokes.')) return;
+    checkpoint(); for (const l of doc.layers) if (l.pat && l.pat.kind === 't:' + ed.id) l.pat.kind = 'none';   // shapes using it go back to a plain fill
     delete userTiles[ed.id]; saveTiles(); if (brush.id === 't:' + ed.id) { brush.id = 'pen'; saveBrush(); }
     closeTileEd(); renderProps(); changed();
   };
@@ -3153,6 +3159,9 @@
     if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
     if (mod && k === '0') { e.preventDefault(); fit(); return; }
     if (mod && k === '1') { e.preventDefault(); zoomTo(1); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'c') { clipKey('copy', () => copyLayers(null, false)); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'x') { clipKey('cut', () => copyLayers(null, true)); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'v') { clipKey('paste', () => pasteLayers()); return; }
     if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
     if (mod && k === 'a') { e.preventDefault(); selectIds(doc.layers.filter(l => l.visible && !l.locked).map(l => l.id)); return; }
     if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }

@@ -1,11 +1,9 @@
 # Poster Studio: still to do
 
 ## Not tested
-- Wrap-around with a photo (brush strokes: tested, works)
-- Tiles as small as 64 px; tiled export with an enlarge factor above 1
-- Saving a project file with wrap on or custom patterns, then opening it (the autosave reload: tested, works)
+- Tiles smaller than 20 mm (the smallest page the Custom size allows is 118 dots; a 64-dot page would need a lower minimum)
 - Opening an old Poster Maker Pro project
-- A custom pattern as a shape fill; deleting a pattern (as a brush: tested, works)
+- Deleting a custom pattern that is still in use
 - Photo split on a real photo: tested with 4 inks, works. Not tested: adding an ink after the split, a photo with a mask or crop
 - Merging layers with different inks (error message), hiding inks, Ctrl+P to Export
 

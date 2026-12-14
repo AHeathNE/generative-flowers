@@ -472,6 +472,8 @@ fall back to the default. Paper-saving for future speed tests: use ~250-line blo
 
 ### Repeat darkness test (24 blocks, 8 speed levels x 3, random order; scans/darkness-repeat/)
 
+> Note (2026-12-14): `scans/` was archived to the My Passport drive (`Archived Projects/Generative Flowers - scans.tar`) and removed from this folder; restore with `~/Desktop/Organization/undo-generative-flowers-scans.sh`.
+
 Each speed level was printed 3 times in random order (plus 2 warm-up blocks), cut into 3 pieces, scanned (pieces in 3 orientations, dark backing) and
 measured by `scans/darkness-repeat/analyze2.py` (OCR of each block's label confirms its level). Dark share of the text, mean (sd), vs the default speed:
 

@@ -235,7 +235,7 @@
       <div class="row"><label>Dither</label><select id="thDither" title="How grey becomes black dots"><option value="floyd">Floyd–Steinberg (full range)</option><option value="atkinson">Atkinson (punchy)</option><option value="ordered">Ordered (halftone)</option></select></div>
       <div class="row"><label>Colour</label><label><input type="checkbox" id="thColour"> Show in colour</label></div>
       <div class="row"><label>Greyness</label><input type="range" id="thGrey" min="0" max="100" step="1"><span id="thGreyV" class="hint"></span></div>
-      <div class="hint">0% = every ink dithers by its own lightness, so pale inks get few dots. 100% = every ink counts as black, so all of them get a full range of dots.</div>
+      <div class="hint">100% = every ink counts as full black, so a solid shape prints solid and only see-through or lighter parts get fewer dots (like the design). Lower it and pale inks dither by their own lightness, so they get fewer dots.</div>
       <div class="row"><label>Dot amount</label><input type="range" id="thDots" min="-50" max="50" step="1"><span id="thDotsV" class="hint"></span></div>
       <div class="row"><label>Dots</label><select id="thStyle" title="How the colour is put on the dots">
         <option value="tinted">Same dots as the black version, in colour</option><option value="planes">Each ink dithered on its own</option></select></div>
@@ -1181,7 +1181,8 @@
   // the dots of one ink: every layer assigned to it, laid down in order (filters crunch what is below them in this ink)
   function buildPrint(ink) {
     const W = doc.w, H = doc.h, base = `${W}x${H}${doc.wrap ? 'w' : ''}`, vis = doc.layers.filter(l => l.visible && inkHas(l, ink));
-    let stack = stacks.get(ink);
+    const prev = stacks.get(ink);
+    let stack = prev;
     if (!stack || stack.base !== base) stack = { base, keys: [], snaps: [] };
     const keys = vis.map(l => l.type === 'filter' && l.target ? l.id + '~' : l.id + layerKey(l) + (l.type === 'filter' ? '' : targeted(vis, l).map(f => JSON.stringify(f)).join('|')));
     let i = 0;
@@ -1201,9 +1202,10 @@
       }
       if (keep) snaps.push(bits.slice());
     }
+    const same = !!prev && prev.base === base && keep && prev.keys.length === keys.length && i === keys.length;   // nothing in this ink changed since last time
     stacks.set(ink, { base, keys: keep ? keys : [], snaps });
     for (const id of rawCache.keys()) if (!byId(id.split('@')[0])) rawCache.delete(id);
-    return { w: W, h: H, bits };
+    return { w: W, h: H, bits, same };
   }
 
   // ---------- crunch filters: they work on the finished dots below them ----------
@@ -1274,7 +1276,7 @@
     ownCache.set(ck, e);
     return e;
   }
-  const liveInk = new Map(), inkCanv = new Map(), inkPct = new Map(), hiddenInks = new Set();
+  const liveSig = new Map(), liveInk = new Map(), inkCanv = new Map(), inkPct = new Map(), hiddenInks = new Set();
   let liveCanvas = null, dots = null, dotsStale = true, dotsTimer = 0;
   // the preview: every ink's dots in its colour, multiplied onto the paper
   function composeInto(c, W, H, canvases) {
@@ -1286,9 +1288,15 @@
     return c;
   }
   function liveDots() {
-    const W = doc.w, H = doc.h, fresh = doc.layers.filter(l => l.visible);
+    const W = doc.w, H = doc.h, fresh = doc.layers.filter(l => l.visible), src = new Map();
+    const dragged = drag && drag.ids ? drag.ids.map(byId).filter(Boolean) : null;
     for (const k of doc.inks) {
-      const bits = bgBits().slice(), mine = fresh.filter(l => inkHas(l, k));
+      if (dragged && drag.fresh && inkCanv.has(k) && !dragged.some(l => inkHas(l, k))) { src.set(k, inkCanv.get(k)); continue; }   // not being moved: its settled picture will do
+      src.set(k, null);
+      const mine = fresh.filter(l => inkHas(l, k)), sig = W + 'x' + H + '|' + mine.map(l => l.id + lookKey(l) + '@' + l.x + ',' + l.y).join('|');
+      if (liveSig.get(k) === sig && liveInk.has(k)) continue;   // nothing of this ink moved: keep its last picture
+      liveSig.set(k, sig);
+      const bits = bgBits().slice();
       for (const l of mine) {
         if (l.type === 'filter') { if (!l.target) applyFilter(bits, W, H, l); continue; }
         for (const [ox, oy] of wrapOffsets(l)) {
@@ -1299,27 +1307,36 @@
       liveInk.set(k, bitsToCanvas({ w: W, h: H, bits }, liveInk.get(k), INKS[k].rgb));
     }
     for (const id of ownCache.keys()) if (!byId(id.split('@')[0])) ownCache.delete(id);
-    return (liveCanvas = composeInto(liveCanvas || document.createElement('canvas'), W, H, liveInk));
+    for (const k of doc.inks) if (!src.get(k)) src.set(k, liveInk.get(k));
+    return (liveCanvas = composeInto(liveCanvas || document.createElement('canvas'), W, H, src));
   }
   // dots as a canvas: black on white, or (with rgb) that colour on see-through
   function bitsToCanvas(p, c = document.createElement('canvas'), rgb = null) {
     c.width = p.w; c.height = p.h;
-    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h), u = new Uint32Array(im.data.buffer);
+    const g = c.getContext('2d'), im = c._im && c._im.width === p.w && c._im.height === p.h ? c._im : (c._im = g.createImageData(p.w, p.h)), u = new Uint32Array(im.data.buffer);
     const on = rgb ? (0xff000000 | rgb[2] << 16 | rgb[1] << 8 | rgb[0]) >>> 0 : 0xff000000, off = rgb ? 0 : 0xffffffff;
-    for (let i = 0; i < p.bits.length; i++) u[i] = p.bits[i] ? on : off;
+    // branch-free: each pixel is the off colour, or the on colour when its bit is set (-1 & x = x, 0 & x = 0)
+    const b = p.bits, n = b.length, o = off | 0, x = (off ^ on) | 0;
+    for (let i = 0; i < n; i++) u[i] = o ^ (x & -b[i]);
     g.putImageData(im, 0, 0);
     return c;
   }
   function recompose() { if (dots) composeInto(dots, doc.w, doc.h, inkCanv); requestRender(); }
+  let dotsGen = 0;
   function scheduleDots() {
-    dotsStale = true; clearTimeout(dotsTimer);
-    dotsTimer = setTimeout(() => {
+    dotsStale = true; clearTimeout(dotsTimer); const gen = ++dotsGen;
+    dotsTimer = setTimeout(async () => {
       if (drag || !fontsReady()) return scheduleDots();
-      for (const k of doc.inks) {
+      for (const k of [...doc.inks]) {
         const p = buildPrint(k);
-        let black = 0; for (let i = 0; i < p.bits.length; i++) black += p.bits[i];
-        inkPct.set(k, black / p.bits.length * 100);
-        inkCanv.set(k, bitsToCanvas(p, inkCanv.get(k), INKS[k].rgb));
+        if (!(p.same && inkCanv.has(k))) {   // an ink nobody touched keeps its picture
+          let black = 0; for (let i = 0; i < p.bits.length; i++) black += p.bits[i];
+          inkPct.set(k, black / p.bits.length * 100);
+          inkCanv.set(k, bitsToCanvas(p, inkCanv.get(k), INKS[k].rgb));
+        }
+        await new Promise(r => setTimeout(r, 0));   // let the page react between inks
+        if (gen !== dotsGen) return;
+        if (drag) return scheduleDots();
       }
       for (const m of [stacks, inkCanv, inkPct, liveInk]) for (const k of [...m.keys()]) if (!doc.inks.includes(k)) m.delete(k);
       dots = composeInto(dots || document.createElement('canvas'), doc.w, doc.h, inkCanv); dotsStale = false;
@@ -1444,7 +1461,7 @@
     }
   }
   // ---------- thermal version: drawn again at the roll's width and turned into black dots ----------
-  const thermalOpts = { grey: store.get('poster-studio-thgrey', 0), dots: store.get('poster-studio-thdots', 0), style: store.get('poster-studio-thstyle', 'tinted'), width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
+  const thermalOpts = { grey: store.get('poster-studio-thgrey', 1), dots: store.get('poster-studio-thdots', 0), style: store.get('poster-studio-thstyle', 'tinted'), width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
   let thermal = null, thermalTimer = 0;
   function renderThermal(Wd, dither, grey = thermalOpts.grey, dots = thermalOpts.dots) {
     const f = Wd / doc.w, H = Math.max(1, Math.round(doc.h * f)), n = Wd * H, c = document.createElement('canvas');
@@ -1702,7 +1719,7 @@
     if (hit) {   // clicking a grouped layer picks up its whole group
       if (!selSet.has(hit.id)) selectIds(groupOf(hit).map(l => l.id), hit.id);
       const ms = selected().filter(m => !m.locked);
-      drag = { kind: 'move', ids: ms.map(m => m.id), starts: ms.map(m => ({ x: m.x, y: m.y })), start: p, moved: false, box: unionBox(ms) };
+      drag = { kind: 'move', fresh: !dotsStale, ids: ms.map(m => m.id), starts: ms.map(m => ({ x: m.x, y: m.y })), start: p, moved: false, box: unionBox(ms) };
       return;
     }
     if (e.shiftKey) { drag = { kind: 'marquee', a: p, b: p, keep: [...selSet] }; return; }   // Shift-drag on empty space: box select

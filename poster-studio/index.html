@@ -109,7 +109,11 @@
     #tileWrap.on { display: flex; }
     #tileWrap .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px #0006; }
     #tileWrap header { border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
-    #tileWrap .body { display: flex; gap: 20px; padding: 14px 16px 16px; flex-wrap: wrap; }
+    #tileWrap .body { display: flex; gap: 20px; padding: 14px 16px 16px; flex-wrap: nowrap; }
+    #tileWrap .tdLeft { flex: 1 1 0; min-width: 0; }
+    #tileWrap .tdRight { flex: 0 0 260px; }
+    #tdCanvas { max-width: 100%; height: auto; }
+    @media (max-width: 640px) { #tileWrap .body { flex-wrap: wrap; } #tileWrap .tdRight { flex-basis: auto; } }
     #tdCanvas { image-rendering: pixelated; cursor: crosshair; touch-action: none; border: 1px solid var(--line-strong); background: #fff; display: block; margin-bottom: 8px; }
     #tdPreview { border: 1px solid var(--line-strong); background: #fff; display: block; margin-bottom: 8px; image-rendering: pixelated; }
     .tdLeft, .tdRight { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
@@ -230,13 +234,16 @@
         <option value="576">576 dots · Epson 80 mm roll</option><option value="832">832 dots · Zebra 4 in label</option><option value="384">384 dots · 58 mm roll</option></select></div>
       <div class="row"><label>Dither</label><select id="thDither" title="How grey becomes black dots"><option value="floyd">Floyd–Steinberg (full range)</option><option value="atkinson">Atkinson (punchy)</option><option value="ordered">Ordered (halftone)</option></select></div>
       <div class="row"><label>Colour</label><label><input type="checkbox" id="thColour"> Show in colour</label></div>
+      <div class="row"><label>Greyness</label><input type="range" id="thGrey" min="0" max="100" step="1"><span id="thGreyV" class="hint"></span></div>
+      <div class="hint">100% = every ink counts as full black, so a solid shape prints solid and only see-through or lighter parts get fewer dots (like the design). Lower it and pale inks dither by their own lightness, so they get fewer dots.</div>
+      <div class="row"><label>Dot amount</label><input type="range" id="thDots" min="-50" max="50" step="1"><span id="thDotsV" class="hint"></span></div>
       <div class="row"><label>Dots</label><select id="thStyle" title="How the colour is put on the dots">
         <option value="tinted">Same dots as the black version, in colour</option><option value="planes">Each ink dithered on its own</option></select></div>
       <div class="hint">The design is drawn again at this many dots across and turned into black dots, as the thermal printer would print it. Use Export to save it as a PNG.</div>
     </section>
     <section>
       <h2>Shortcuts</h2>
-      <div class="hint">Scroll to zoom · drag empty space, <kbd>Space</kbd>-drag or middle-drag to pan · <kbd>Ctrl 0</kbd> fit · <kbd>Ctrl 1</kbd> actual dots · arrows nudge (<kbd>Shift</kbd> ×10) · <kbd>Shift</kbd> while rotating snaps 15° · <kbd>Alt</kbd> while scaling scales from the centre · double-click text to edit · <kbd>Shift</kbd>-click or <kbd>Shift</kbd>-drag to select several · <kbd>Ctrl G</kbd> group, <kbd>Ctrl E</kbd> merge, <kbd>Ctrl A</kbd> all · <kbd>G</kbd> grid · <kbd>H</kbd> show/hide what's off the page · <kbd>B</kbd> draw, <kbd>E</kbd> eraser, <kbd>Esc</kbd> stop drawing.</div>
+      <div class="hint">Scroll to zoom · drag empty space, <kbd>Space</kbd>-drag or middle-drag to pan · <kbd>Ctrl 0</kbd> fit · <kbd>Ctrl 1</kbd> actual dots · arrows nudge (<kbd>Shift</kbd> ×10) · <kbd>Shift</kbd> while rotating snaps 15° · <kbd>Alt</kbd> while scaling scales from the centre · double-click text to edit · <kbd>Shift</kbd>-click or <kbd>Shift</kbd>-drag to select several · <kbd>Ctrl G</kbd> group, <kbd>Ctrl E</kbd> merge, <kbd>Ctrl A</kbd> all · <kbd>Ctrl C</kbd> copy, <kbd>Ctrl X</kbd> cut, <kbd>Ctrl V</kbd> paste layers · <kbd>Ctrl D</kbd> duplicate · <kbd>G</kbd> grid · <kbd>H</kbd> show/hide what's off the page · <kbd>B</kbd> draw, <kbd>E</kbd> eraser, <kbd>Esc</kbd> stop drawing.</div>
     </section>
   </aside>
 </main>
@@ -873,7 +880,7 @@
     });
     doc.layers.splice(at, 1, ...copies);
     selectIds(copies.map(c => c.id)); renderLayers(); renderProps(); changed();
-    setStatus(`Split into ${keys.length} inks (grouped). Change the inks in the Inks panel and the split follows; Undo puts the single picture back.`, 'ok');
+    setStatus(`Split into ${keys.length} inks (grouped). Swap an ink in the Inks panel and the split follows. To use more inks, Undo and split again; Undo also puts the single picture back.`, 'ok');
   }
   function drawImageLayer(g, l, exact) {
     const a = assets.get(l.asset);
@@ -996,7 +1003,7 @@
   const customDefs = () => Object.entries(userTiles).map(([k, t]) => ({ id: 't:' + k, t: 'pat', kind: 't:' + k, dens: false, name: t.name || 'My pattern', grp: 'My patterns', custom: k }));
   const allBrushDefs = () => { const i = BRUSH_DEFS.findIndex(d => d.grp === 'Stamps'); return [...BRUSH_DEFS.slice(0, i), ...customDefs(), ...BRUSH_DEFS.slice(i)]; };
   const defOf = id => allBrushDefs().find(d => d.id === id) || BRUSH_DEFS[0];
-  const patOn = l => !!(l.pat && l.pat.kind !== 'none');
+  const patOn = l => !!(l.pat && l.pat.kind !== 'none' && !(l.pat.kind.startsWith('t:') && !tileOf(l.pat.kind.slice(2))));   // a deleted pattern counts as none
   const patTiles = new Map();
   // one repeating tile (8 cells square, which every pattern divides evenly), black dots on white or on see-through
   function patTile(p) {
@@ -1174,7 +1181,8 @@
   // the dots of one ink: every layer assigned to it, laid down in order (filters crunch what is below them in this ink)
   function buildPrint(ink) {
     const W = doc.w, H = doc.h, base = `${W}x${H}${doc.wrap ? 'w' : ''}`, vis = doc.layers.filter(l => l.visible && inkHas(l, ink));
-    let stack = stacks.get(ink);
+    const prev = stacks.get(ink);
+    let stack = prev;
     if (!stack || stack.base !== base) stack = { base, keys: [], snaps: [] };
     const keys = vis.map(l => l.type === 'filter' && l.target ? l.id + '~' : l.id + layerKey(l) + (l.type === 'filter' ? '' : targeted(vis, l).map(f => JSON.stringify(f)).join('|')));
     let i = 0;
@@ -1194,9 +1202,10 @@
       }
       if (keep) snaps.push(bits.slice());
     }
+    const same = !!prev && prev.base === base && keep && prev.keys.length === keys.length && i === keys.length;   // nothing in this ink changed since last time
     stacks.set(ink, { base, keys: keep ? keys : [], snaps });
     for (const id of rawCache.keys()) if (!byId(id.split('@')[0])) rawCache.delete(id);
-    return { w: W, h: H, bits };
+    return { w: W, h: H, bits, same };
   }
 
   // ---------- crunch filters: they work on the finished dots below them ----------
@@ -1267,7 +1276,7 @@
     ownCache.set(ck, e);
     return e;
   }
-  const liveInk = new Map(), inkCanv = new Map(), inkPct = new Map(), hiddenInks = new Set();
+  const liveSig = new Map(), liveInk = new Map(), inkCanv = new Map(), inkPct = new Map(), hiddenInks = new Set();
   let liveCanvas = null, dots = null, dotsStale = true, dotsTimer = 0;
   // the preview: every ink's dots in its colour, multiplied onto the paper
   function composeInto(c, W, H, canvases) {
@@ -1279,9 +1288,15 @@
     return c;
   }
   function liveDots() {
-    const W = doc.w, H = doc.h, fresh = doc.layers.filter(l => l.visible);
+    const W = doc.w, H = doc.h, fresh = doc.layers.filter(l => l.visible), src = new Map();
+    const dragged = drag && drag.ids ? drag.ids.map(byId).filter(Boolean) : null;
     for (const k of doc.inks) {
-      const bits = bgBits().slice(), mine = fresh.filter(l => inkHas(l, k));
+      if (dragged && drag.fresh && inkCanv.has(k) && !dragged.some(l => inkHas(l, k))) { src.set(k, inkCanv.get(k)); continue; }   // not being moved: its settled picture will do
+      src.set(k, null);
+      const mine = fresh.filter(l => inkHas(l, k)), sig = W + 'x' + H + '|' + mine.map(l => l.id + lookKey(l) + '@' + l.x + ',' + l.y).join('|');
+      if (liveSig.get(k) === sig && liveInk.has(k)) continue;   // nothing of this ink moved: keep its last picture
+      liveSig.set(k, sig);
+      const bits = bgBits().slice();
       for (const l of mine) {
         if (l.type === 'filter') { if (!l.target) applyFilter(bits, W, H, l); continue; }
         for (const [ox, oy] of wrapOffsets(l)) {
@@ -1292,27 +1307,36 @@
       liveInk.set(k, bitsToCanvas({ w: W, h: H, bits }, liveInk.get(k), INKS[k].rgb));
     }
     for (const id of ownCache.keys()) if (!byId(id.split('@')[0])) ownCache.delete(id);
-    return (liveCanvas = composeInto(liveCanvas || document.createElement('canvas'), W, H, liveInk));
+    for (const k of doc.inks) if (!src.get(k)) src.set(k, liveInk.get(k));
+    return (liveCanvas = composeInto(liveCanvas || document.createElement('canvas'), W, H, src));
   }
   // dots as a canvas: black on white, or (with rgb) that colour on see-through
   function bitsToCanvas(p, c = document.createElement('canvas'), rgb = null) {
     c.width = p.w; c.height = p.h;
-    const g = c.getContext('2d'), im = g.createImageData(p.w, p.h), u = new Uint32Array(im.data.buffer);
+    const g = c.getContext('2d'), im = c._im && c._im.width === p.w && c._im.height === p.h ? c._im : (c._im = g.createImageData(p.w, p.h)), u = new Uint32Array(im.data.buffer);
     const on = rgb ? (0xff000000 | rgb[2] << 16 | rgb[1] << 8 | rgb[0]) >>> 0 : 0xff000000, off = rgb ? 0 : 0xffffffff;
-    for (let i = 0; i < p.bits.length; i++) u[i] = p.bits[i] ? on : off;
+    // branch-free: each pixel is the off colour, or the on colour when its bit is set (-1 & x = x, 0 & x = 0)
+    const b = p.bits, n = b.length, o = off | 0, x = (off ^ on) | 0;
+    for (let i = 0; i < n; i++) u[i] = o ^ (x & -b[i]);
     g.putImageData(im, 0, 0);
     return c;
   }
   function recompose() { if (dots) composeInto(dots, doc.w, doc.h, inkCanv); requestRender(); }
+  let dotsGen = 0;
   function scheduleDots() {
-    dotsStale = true; clearTimeout(dotsTimer);
-    dotsTimer = setTimeout(() => {
+    dotsStale = true; clearTimeout(dotsTimer); const gen = ++dotsGen;
+    dotsTimer = setTimeout(async () => {
       if (drag || !fontsReady()) return scheduleDots();
-      for (const k of doc.inks) {
+      for (const k of [...doc.inks]) {
         const p = buildPrint(k);
-        let black = 0; for (let i = 0; i < p.bits.length; i++) black += p.bits[i];
-        inkPct.set(k, black / p.bits.length * 100);
-        inkCanv.set(k, bitsToCanvas(p, inkCanv.get(k), INKS[k].rgb));
+        if (!(p.same && inkCanv.has(k))) {   // an ink nobody touched keeps its picture
+          let black = 0; for (let i = 0; i < p.bits.length; i++) black += p.bits[i];
+          inkPct.set(k, black / p.bits.length * 100);
+          inkCanv.set(k, bitsToCanvas(p, inkCanv.get(k), INKS[k].rgb));
+        }
+        await new Promise(r => setTimeout(r, 0));   // let the page react between inks
+        if (gen !== dotsGen) return;
+        if (drag) return scheduleDots();
       }
       for (const m of [stacks, inkCanv, inkPct, liveInk]) for (const k of [...m.keys()]) if (!doc.inks.includes(k)) m.delete(k);
       dots = composeInto(dots || document.createElement('canvas'), doc.w, doc.h, inkCanv); dotsStale = false;
@@ -1437,9 +1461,9 @@
     }
   }
   // ---------- thermal version: drawn again at the roll's width and turned into black dots ----------
-  const thermalOpts = { style: store.get('poster-studio-thstyle', 'tinted'), width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
+  const thermalOpts = { grey: store.get('poster-studio-thgrey', 1), dots: store.get('poster-studio-thdots', 0), style: store.get('poster-studio-thstyle', 'tinted'), width: store.get('poster-studio-thwidth', 576), dither: store.get('poster-studio-thdither', 'floyd'), colour: store.get('poster-studio-thcolour', false) };
   let thermal = null, thermalTimer = 0;
-  function renderThermal(Wd, dither) {
+  function renderThermal(Wd, dither, grey = thermalOpts.grey, dots = thermalOpts.dots) {
     const f = Wd / doc.w, H = Math.max(1, Math.round(doc.h * f)), n = Wd * H, c = document.createElement('canvas');
     c.width = Wd; c.height = H;
     const g = c.getContext('2d', { willReadFrequently: true }), cov = new Map(), bits = new Map();
@@ -1451,11 +1475,11 @@
       cov.set(k, cv2); bits.set(k, ditherGray(gray, Wd, H, dither));
     }
     // all the inks together as one grey (the multiplied colours' lightness), dithered
-    const lum = new Float32Array(n);
+    const lum = new Float32Array(n), gam = Math.pow(2, -dots / 50);
     for (let i = 0; i < n; i++) {
       let r = 1, gg = 1, b = 1;
-      for (const k of doc.inks) { const a = cov.get(k)[i], rgb = INKS[k].rgb; r *= 1 - a * (1 - rgb[0] / 255); gg *= 1 - a * (1 - rgb[1] / 255); b *= 1 - a * (1 - rgb[2] / 255); }
-      lum[i] = 255 * (0.299 * r + 0.587 * gg + 0.114 * b);
+      for (const k of doc.inks) { const a = cov.get(k)[i], rgb = INKS[k].rgb, q = 1 - grey; r *= 1 - a * (1 - q * rgb[0] / 255); gg *= 1 - a * (1 - q * rgb[1] / 255); b *= 1 - a * (1 - q * rgb[2] / 255); }
+      lum[i] = 255 * Math.pow(0.299 * r + 0.587 * gg + 0.114 * b, gam);
     }
     const lbits = ditherGray(lum, Wd, H, dither), black = bitsToCanvas({ w: Wd, h: H, bits: lbits });
     // the same dots as the black version, each one in the full-strength colour of the inks under it
@@ -1695,7 +1719,7 @@
     if (hit) {   // clicking a grouped layer picks up its whole group
       if (!selSet.has(hit.id)) selectIds(groupOf(hit).map(l => l.id), hit.id);
       const ms = selected().filter(m => !m.locked);
-      drag = { kind: 'move', ids: ms.map(m => m.id), starts: ms.map(m => ({ x: m.x, y: m.y })), start: p, moved: false, box: unionBox(ms) };
+      drag = { kind: 'move', fresh: !dotsStale, ids: ms.map(m => m.id), starts: ms.map(m => ({ x: m.x, y: m.y })), start: p, moved: false, box: unionBox(ms) };
       return;
     }
     if (e.shiftKey) { drag = { kind: 'marquee', a: p, b: p, keep: [...selSet] }; return; }   // Shift-drag on empty space: box select
@@ -2086,6 +2110,7 @@
     addImages(e.dataTransfer.files, p);
   });
   window.addEventListener('paste', e => {
+    clearTimeout(clipTimers.paste);
     if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
     const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
     if (files.length) { e.preventDefault(); addImages(files); return; }
@@ -2157,8 +2182,12 @@
     return true;
   }
   const inField = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  window.addEventListener('copy', e => { if (!inField()) copyLayers(e, false); });
-  window.addEventListener('cut', e => { if (!inField()) copyLayers(e, true); });
+  // The browser sends copy / cut / paste events when it can. When it doesn't (some app windows, remote screens), the keys themselves do the job a moment later.
+  const clipTimers = {};
+  const clipEvent = (name, fn) => window.addEventListener(name, e => { clearTimeout(clipTimers[name]); if (!inField()) fn(e); });
+  clipEvent('copy', e => copyLayers(e, false));
+  clipEvent('cut', e => copyLayers(e, true));
+  const clipKey = (name, fn) => { clearTimeout(clipTimers[name]); clipTimers[name] = setTimeout(fn, 150); };
   function remove() { if (!selSet.size) return; checkpoint(); doc.layers = doc.layers.filter(x => !selSet.has(x.id)); select(null); changed(); }
 
   // ---------- combining layers ----------
@@ -2781,6 +2810,10 @@
   $('thWidth').value = String(thermalOpts.width); $('thDither').value = thermalOpts.dither; $('thColour').checked = thermalOpts.colour;
   $('thWidth').onchange = () => { thermalOpts.width = +$('thWidth').value; store.set('poster-studio-thwidth', thermalOpts.width); scheduleThermal(); };
   $('thDither').onchange = () => { thermalOpts.dither = $('thDither').value; store.set('poster-studio-thdither', thermalOpts.dither); scheduleThermal(); };
+  const thSliders = () => { $('thGrey').value = Math.round(thermalOpts.grey * 100); $('thGreyV').textContent = Math.round(thermalOpts.grey * 100) + '%'; $('thDots').value = thermalOpts.dots; $('thDotsV').textContent = (thermalOpts.dots > 0 ? '+' : '') + thermalOpts.dots; };
+  thSliders();
+  $('thGrey').oninput = () => { thermalOpts.grey = +$('thGrey').value / 100; store.set('poster-studio-thgrey', thermalOpts.grey); thSliders(); scheduleThermal(); };
+  $('thDots').oninput = () => { thermalOpts.dots = +$('thDots').value; store.set('poster-studio-thdots', thermalOpts.dots); thSliders(); scheduleThermal(); };
   $('thStyle').value = thermalOpts.style; $('thStyle').onchange = () => { thermalOpts.style = $('thStyle').value; store.set('poster-studio-thstyle', thermalOpts.style); requestRender(); };
   $('thColour').onchange = () => { thermalOpts.colour = $('thColour').checked; store.set('poster-studio-thcolour', thermalOpts.colour); requestRender(); };
   $('paperSel').onchange = () => { checkpoint(); doc.paper = $('paperSel').value; recompose(); autosave(); };
@@ -2814,7 +2847,23 @@
   $('snapOn').checked = store.get('poster-studio-snap', true);
   $('snapOn').onchange = () => store.set('poster-studio-snap', $('snapOn').checked);
 
+  // with Wrap on, a pattern only meets itself across the seam if its repeat divides the page size
+  function seamNote() {
+    const base = 'Anything that leaves one edge comes back on the opposite edge, so the page tiles with no seam. Turn on Repeat view (below) to see it.';
+    if (!doc.wrap) return base;
+    const bad = new Set(), chk = (name, kind, cell, sc) => {
+      const T = kind.startsWith('t:') ? tileOf(kind.slice(2)) : null, k = Math.max(1, cell | 0) * (sc || 1);
+      for (const [pw, pd] of [[(T ? T.w : 8) * k, doc.w], [(T ? T.h : 8) * k, doc.h]]) { const r = pd / pw; if (Math.abs(r - Math.round(r)) * pw > 0.5) bad.add(name); }
+    };
+    for (const l of doc.layers) {
+      if (!l.visible) continue;
+      if (patOn(l)) chk(l.name || l.type, l.pat.kind, l.pat.cell, l.scale);
+      if (l.strokes) for (const st of l.strokes) if (st.br && st.br.t === 'pat') { const d = defOf(st.br.id); if (d && d.kind) chk(l.name || 'Drawing', d.kind, st.br.cell, l.scale); }
+    }
+    return base + (bad.size ? ' ⚠ The pattern on ' + [...bad].slice(0, 3).join(', ') + ' will show a break at the seam: make the pattern repeat divide the page size evenly (change its cell size or the page size).' : '');
+  }
   function updateInfo() {
+    $('wrapHint').textContent = seamNote();
     const mm = v => Math.round(v / dotsPerMm() * 10) / 10;
     $('docInfo').textContent = `${mm(doc.w)} × ${mm(doc.h)} mm · ${doc.w} × ${doc.h} dots at ${DPI} dpi`;
     $('docStats').textContent = `Every ink is a separate black-and-white master of ${doc.w} × ${doc.h} dots (${DPI} dpi).`;
@@ -2935,8 +2984,10 @@
       if ($('exPreview').checked) files.push({ name: 'poster-preview.png', data: new Uint8Array(await (await toBlob(composeInto(document.createElement('canvas'), tiled ? tl.w : doc.w, tiled ? tl.h : doc.h, mixed))).arrayBuffer()) });
       if ($('exThermal').checked) {
         const th = renderThermal(thermalOpts.width, thermalOpts.dither), kk = thermalOpts.width;
-        files.push({ name: `poster-thermal-${kk}.png`, data: new Uint8Array(await (await toBlob(th.black)).arrayBuffer()) });
-        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour.png`, data: new Uint8Array(await (await toBlob(thermalOpts.style === 'tinted' ? th.tint : th.col)).arrayBuffer()) });
+        // on a tiled sheet the thermal picture repeats too: the same number across and down, each tile at the thermal width
+        const rep = c => { if (!tiled) return c; const o = document.createElement('canvas'), nx = tl.cols, ny = Math.max(1, Math.round(tl.h / (doc.h * tl.sc))); if (nx * c.width * ny * c.height > 60e6) throw new Error('the tiled thermal picture is too big'); o.width = nx * c.width; o.height = ny * c.height; const g = o.getContext('2d'); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g.drawImage(c, i * c.width, j * c.height); return o; };
+        files.push({ name: `poster-thermal-${kk}${tiled ? '-tiled' : ''}.png`, data: new Uint8Array(await (await toBlob(rep(th.black))).arrayBuffer()) });
+        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour${tiled ? '-tiled' : ''}.png`, data: new Uint8Array(await (await toBlob(rep(thermalOpts.style === 'tinted' ? th.tint : th.col))).arrayBuffer()) });
       }
       if ($('exSeps').checked) for (const [i, [k, c]] of seps.entries()) files.push({ name: `poster-${String(i + 1).padStart(2, '0')}-${slug(INKS[k].name)}.png`, data: new Uint8Array(await (await toBlob(c)).arrayBuffer()) });
       if ($('exPdf').checked) files.push({ name: 'poster-separations.pdf', data: new Uint8Array(await (await makePdf(seps.map(x => x[1]))).arrayBuffer()) });
@@ -3050,7 +3101,8 @@
     renderProps(); changed(); setStatus(`Saved the pattern “${name}”. It is in the brush list under My patterns and in a shape's Pattern menu.`, 'ok');
   };
   $('tdDelete').onclick = () => {
-    if (!ed.id || !confirm('Delete this pattern? Strokes and shapes that use it will stop showing it.')) return;
+    if (!ed.id || !confirm('Delete this pattern? Shapes that use it go back to a plain fill, and strokes drawn with it become plain strokes.')) return;
+    checkpoint(); for (const l of doc.layers) if (l.pat && l.pat.kind === 't:' + ed.id) l.pat.kind = 'none';   // shapes using it go back to a plain fill
     delete userTiles[ed.id]; saveTiles(); if (brush.id === 't:' + ed.id) { brush.id = 'pen'; saveBrush(); }
     closeTileEd(); renderProps(); changed();
   };
@@ -3124,6 +3176,9 @@
     if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
     if (mod && k === '0') { e.preventDefault(); fit(); return; }
     if (mod && k === '1') { e.preventDefault(); zoomTo(1); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'c') { clipKey('copy', () => copyLayers(null, false)); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'x') { clipKey('cut', () => copyLayers(null, true)); return; }
+    if (mod && !e.shiftKey && !e.altKey && k === 'v') { clipKey('paste', () => pasteLayers()); return; }
     if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
     if (mod && k === 'a') { e.preventDefault(); selectIds(doc.layers.filter(l => l.visible && !l.locked).map(l => l.id)); return; }
     if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }

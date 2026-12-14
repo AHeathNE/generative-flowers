@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Video Printer</title>
   <style>
-    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    :root { --hdr: 56px; --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
@@ -31,7 +31,7 @@
     .spacer { flex: 1; }
     .wrap { display: grid; grid-template-columns: minmax(300px, 410px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
     @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
-    .panel { display: grid; gap: 14px; position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow: auto; padding-right: 4px; }
+    .panel { display: grid; gap: 14px; position: sticky; top: calc(var(--hdr) + 8px); max-height: calc(100vh - var(--hdr) - 24px); overflow: auto; padding-right: 4px; }
     @media (max-width: 820px) { .panel { position: static; max-height: none; } }
     .panel[inert] { opacity: .6; }
     fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
@@ -51,7 +51,7 @@
     .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .presets button { padding: 3px 10px; font-size: 13px; }
     #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
-    #stageBar { font-size: 13px; color: var(--muted); text-align: center; position: sticky; top: 56px; z-index: 1; background: var(--bg); padding: 4px 8px; border-radius: 8px; }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; position: sticky; top: var(--hdr); z-index: 1; background: var(--bg); padding: 4px 8px; border-radius: 8px; }
     #stageBar b { color: var(--ink); }
     #strip { width: 576px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); line-height: 0; }
     #strip .slot { width: 100%; background: #fff; }
@@ -175,6 +175,10 @@
 
   <video id="vid" muted playsinline preload="auto"></video>
 
+<script>
+// the header wraps onto a second row in narrower windows: keep the sticky panel and bar below its real height
+(() => { const h = document.querySelector('header'), set = () => document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); new ResizeObserver(set).observe(h); set(); })();
+</script>
 <script src="../illustrated-printer/dither.js"></script>
 <script src="../shared/darkness.js"></script>
 <script>

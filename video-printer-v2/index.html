@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Video Printer v2</title>
   <style>
-    :root { --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
+    :root { --hdr: 56px; --bg: #ece6e0; --ink: #1b1b1b; --muted: #7a726b; --ok: #1f7a3d; --warn: #b3261e; --line: #d8cfc6; --card: #fbf6f1; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
@@ -31,8 +31,8 @@
     .spacer { flex: 1; }
     .wrap { display: grid; grid-template-columns: minmax(300px, 410px) 1fr; gap: 24px; padding: 20px 16px 60px; max-width: 1200px; margin: 0 auto; align-items: start; }
     @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
-    .panel { display: grid; gap: 14px; position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow: auto; padding-right: 4px; }
-    @media (max-width: 820px) { .panel { position: static; max-height: none; } }
+    .panel { display: grid; gap: 14px; position: sticky; top: calc(var(--hdr) + 8px); max-height: calc(100vh - var(--hdr) - 24px); overflow: auto; padding-right: 4px; }
+    @media (max-width: 820px) { .panel { position: static; max-height: none; } #fsPrev { top: var(--hdr); } }
     .panel[inert] { opacity: .6; }
     fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 10px 14px 12px; background: var(--card); min-width: 0; }
     legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
@@ -51,7 +51,7 @@
     .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .presets button { padding: 3px 10px; font-size: 13px; }
     #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
-    #stageBar { font-size: 13px; color: var(--muted); text-align: center; position: sticky; top: 56px; z-index: 1; background: var(--bg); padding: 4px 8px; border-radius: 8px; }
+    #stageBar { font-size: 13px; color: var(--muted); text-align: center; position: sticky; top: var(--hdr); z-index: 1; background: var(--bg); padding: 4px 8px; border-radius: 8px; }
     #stageBar b { color: var(--ink); }
     #strip { width: 576px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.18); line-height: 0; }
     #strip .slot { width: 100%; background: #fff; }
@@ -68,6 +68,10 @@
     #pvBox canvas { width: 100%; max-width: 576px; image-rendering: pixelated; }
     #pvLabel { flex: 1; text-align: center; margin: 0 !important; }
     #pvEdit[inert], #capBulk[inert] { opacity: .5; }
+    #cacheList .crow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+    #cacheList .crow span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #cacheList .crow button { padding: 2px 10px; font-size: 12.5px; }
+    #cacheList .crow.cur span { color: var(--ink); }
     #vid { position: fixed; left: -9999px; top: 0; width: 320px; height: 180px; opacity: 0; pointer-events: none; }
   </style>
 </head>
@@ -97,6 +101,11 @@
         <div class="row"><button id="pvPrev" type="button" title="Previous frame">&#9664;</button><span id="pvLabel" class="hint"></span><button id="pvNext" type="button" title="Next frame">&#9654;</button></div>
         <div id="pvEdit">
           <div class="row"><textarea id="capText" rows="2" placeholder="Caption for this frame (optional)"></textarea></div>
+          <div class="row"><label>Nudge <input type="number" id="nudgeS" min="0.01" max="60" step="any" value="0.5"> s</label>
+            <button id="btnNudgeBack" type="button" title="Grab this frame from a little earlier in the video">&#9664; Earlier</button>
+            <button id="btnNudgeFwd" type="button" title="Grab this frame from a little later in the video">Later &#9654;</button></div>
+          <div class="row"><button id="btnRemove" type="button" title="Take this frame out of the strip">Remove frame</button>
+            <button id="btnRestore" type="button" title="Put back the frame you removed last" disabled>Restore removed</button></div>
           <div class="row"><label><input type="checkbox" id="pvOnly" checked> Edit this frame only (fast preview)</label></div>
           <div class="row"><button id="btnApply" type="button" disabled>Apply to all frames</button><span id="applyNote" class="hint" style="margin:0"></span></div>
         </div>
@@ -105,23 +114,29 @@
 
       <fieldset>
         <legend>Video</legend>
-        <div id="vinfo" class="stats" style="margin-top:0">No video loaded yet. Drop one on the page or press “Load video…”.</div>
+        <div id="vinfo" class="stats" style="margin-top:0">No video loaded yet. Drop one on the page or press “Load video…”. You can set up “Frames to pull” and the other options first; they are kept when the video loads.</div>
       </fieldset>
 
       <fieldset>
         <legend>Frames to pull</legend>
         <div class="row">
-          <label>Frames per second <input type="number" id="fps" data-g="x" min="0.05" max="30" step="0.05" value="1"></label>
+          <label>Frames per second <input type="number" id="fps" data-g="x" min="0.01" max="30" step="any" value="1"></label>
         </div>
         <div class="presets" id="fpsPresets"></div>
         <div class="row">
+          <label>Fit to <input type="number" id="fitM" data-g="x" min="0.1" max="500" step="any" value="40"> m of paper</label>
+          <button id="btnFit" type="button" title="Set frames per second and Most frames so the strip comes out about this long">Set fps to fit</button>
+        </div>
+        <div class="hint" id="fitNote" style="margin-top:2px">Works out frames per second from the range below, the picture and layout settings, and the title / end note. Then press “Pull frames”.</div>
+        <div class="row">
           <label>From <input type="number" id="start" data-g="x" min="0" step="0.1" value="0"> s</label>
-          <label>to <input type="number" id="end" data-g="x" min="0" step="0.1" value="0"> s</label>
+          <label>to <input type="number" id="end" data-g="x" min="0" step="0.1" value="" placeholder="end of video"> s</label>
         </div>
         <div class="row">
           <label>Most frames <input type="number" id="maxFrames" data-g="x" min="1" max="2000" step="1" value="120"></label>
           <label><input type="checkbox" id="reverse" data-g="t"> Last frame first</label>
         </div>
+        <div class="row"><label><input type="checkbox" id="autoPull" checked> Pull frames as soon as a video loads</label></div>
         <div class="row"><button id="btnExtract" disabled>Pull frames</button><span id="xstat" class="hint" style="margin:0"></span></div>
         <div class="stats" id="fstats"></div>
         <div class="hint">Frames are cut from the video in your browser when you press “Pull frames” (it runs once when a video loads). Each is kept at full quality so you can change the look below without pulling again.</div>
@@ -196,8 +211,19 @@
       <fieldset id="fsE"></fieldset>
 
       <fieldset>
+        <legend>Recipe &amp; browser cache</legend>
+        <div class="row" style="margin-top:0"><button id="btnRecipe" type="button" disabled title="Save a tiny file with your settings, frame times, removed frames and captions">Save recipe…</button></div>
+        <div class="hint">A recipe is a tiny file (well under 1 MB) with your settings, the time of every frame, removed frames and captions. Reopen it with “Open saved…”, then load the same video: the frames are pulled again from it, or taken from the cache below if they are there.</div>
+        <div class="row"><label><input type="checkbox" id="cacheOn" checked> Remember pulled frames in this browser</label></div>
+        <div id="cacheList" class="stats"></div>
+        <div class="row"><button id="btnCacheClear" type="button">Remove all cached frames</button></div>
+        <div class="hint">Cached frames live only in this browser and make reopening a recipe instant. Removing them never touches your video or your save files; the page just pulls frames from the video again next time. A browser can also clear its own storage when the disk is short.</div>
+      </fieldset>
+
+      <fieldset>
         <legend>Printer</legend>
         <div id="darkness"></div>
+        <div class="row"><button id="btnReset" type="button" title="Forget the settings this page remembers and start again from the defaults">Reset all settings</button></div>
       </fieldset>
     </div>
 
@@ -210,6 +236,10 @@
 
   <video id="vid" muted playsinline preload="auto"></video>
 
+<script>
+// the header wraps onto a second row in narrower windows: keep the sticky panel and bar below its real height
+(() => { const h = document.querySelector('header'), set = () => document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); new ResizeObserver(set).observe(h); set(); })();
+</script>
 <script src="../illustrated-printer/dither.js"></script>
 <script src="../shared/darkness.js"></script>
 <script>
@@ -218,7 +248,7 @@
   const DOTS = 576, BPR = 72, BAND = 40, RAW_W = 1152, MAX_JOB_ROWS = 13900, PNG_MAX_ROWS = 30000, LONG_ROWS = 2400, FONTS = {
     sans: 'system-ui, "Helvetica Neue", Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, Menlo, Consolas, monospace' };
   const vid = $('vid');
-  const S = { name: '', dur: 0, vw: 0, vh: 0, url: null, raw: [], hist: null, step: 1, frames: [], head: null, tail: null, renderId: 0, stale: false, rendering: false, sel: -1, dirty: false, pvSel: -2, locked: false, els: new Map() };
+  const S = { name: '', dur: 0, vw: 0, vh: 0, url: null, raw: [], hist: null, step: 1, frames: [], head: null, tail: null, renderId: 0, stale: false, rendering: false, sel: -1, dirty: false, pvSel: -2, locked: false, els: new Map(), removed: [], grabbing: false };
   let busy = false, stop = false;
 
   for (const [k, v] of Object.entries(DITHERS)) $('dither').add(new Option(v, k));
@@ -266,17 +296,41 @@
   const FPS_PRESETS = [[0.1, '1 per 10 s'], [0.5, '1 per 2 s'], [1, '1 / s'], [2, '2 / s'], [5, '5 / s'], [10, '10 / s'], [24, '24 / s']];
   for (const [v, label] of FPS_PRESETS) {
     const b = document.createElement('button'); b.textContent = label; b.type = 'button';
-    b.onclick = () => { $('fps').value = v; markStale(); };
+    b.onclick = () => { S.fitOn = false; $('fps').value = v; markStale(); };
     $('fpsPresets').appendChild(b);
+  }
+
+  // From / to: a blank or 0 “to” means the end of the video, so it can be set up before any video is loaded
+  const startTime = () => clamp(num('start', 0), 0, S.dur);
+  const endTime = () => { const e = parseFloat($('end').value); return Number.isFinite(e) && e > 0 ? Math.min(e, S.dur) : S.dur; };
+
+  // Fit to length: how many frames of the current layout fit in N metres, spread evenly over the chosen range
+  S.fitOn = false;
+  $('btnFit').onclick = () => { S.fitOn = true; if (!S.dur) { $('fitNote').textContent = `Saved: when a video loads, frames per second will be set so the strip comes out about ${num('fitM', 40)} m long.`; return; } applyFit(); };
+  function applyFit() {
+    if (!S.dur || S.locked) return;
+    const c = cfg(), film = c.sep === 'film', innerW = film ? DOTS - 2 * BAND : DOTS, tw = Math.max(8, Math.round(innerW * c.size / 100));
+    const ratio = c.aspect !== 'orig' ? +c.aspect : S.vw / S.vh, th = Math.max(8, Math.round(tw / ratio));
+    const labelH = c.label !== 'none' ? c.labelSize + 6 : 0;
+    const per = film ? th + Math.max(c.gap, labelH ? 2 * (labelH + 2) : 0, 12) : th + labelH + c.gap;
+    const blocks = (textBlock('t')?.h || 0) + (textBlock('e')?.h || 0), rows = num('fitM', 40) * 8000 - blocks;
+    const span = endTime() - startTime();
+    if (rows < per * 2 || span <= 0) { $('fitNote').textContent = 'That is too short for even two frames, or the time range is empty.'; return; }
+    const n = Math.min(2000, Math.floor(rows / per)), fps = clamp((n - 0.5) / span, 0.01, 30);
+    $('fps').value = +fps.toFixed(5); $('maxFrames').value = n; markStale();
+    const gapS = 1 / fps;
+    $('fitNote').innerHTML = `<b>${n}</b> frames, one every <b>${gapS.toFixed(2)} s</b> over ${fmtDur(span)}: about <b>${((n * per + blocks) / 8000).toFixed(1)} m</b> with ${per} dots per frame` +
+      (n === 2000 ? ' (stopped at the 2000-frame limit)' : '') + (c.sep === 'none' && !c.gap ? '' : '. Captions you type later add to the length.') + ($('autoPull').checked && !S.raw.length ? '' : ' Press “Pull frames”.');
   }
 
   // Extraction settings changed: wait for the button. Look settings: re-render the frames already pulled.
   let timer = null, want = 0;                                      // want: 1 = frames, 2 = text blocks
   function schedule(kind) { want |= kind; clearTimeout(timer); timer = setTimeout(run, 250); }
-  function markStale() { S.stale = true; $('btnExtract').classList.add('stale'); updateStats(); }
+  function markStale() { if (S.dur) { S.stale = true; $('btnExtract').classList.add('stale'); } updateStats(); }
   $('panel').addEventListener('input', (e) => {
     showVals();
     const g = e.target.dataset && e.target.dataset.g;
+    if (e.target.id === 'fps' || e.target.id === 'maxFrames') { S.fitOn = false; }
     if (g === 'x') markStale();
     else if (g === 'f') { if ($('pvOnly').checked && S.raw.length && S.frames.length > 1) { S.dirty = true; schedule(4); updateButtons(); } else schedule(1); }
     else if (g === 't') schedule(2);
@@ -307,15 +361,24 @@
         vid.currentTime = 0;
       }
       if (!Number.isFinite(vid.duration) || !vid.videoWidth) { setStatus('Could not read the video’s length.', 'error'); return; }
-      S.dur = vid.duration; S.vw = vid.videoWidth; S.vh = vid.videoHeight;
-      $('start').value = 0; $('end').value = S.dur.toFixed(2);
-      $('start').max = $('end').max = S.dur.toFixed(2);
+      S.dur = vid.duration; S.vw = vid.videoWidth; S.vh = vid.videoHeight; S.fileSize = f.size;
+      S.fp = `${f.size}-${Math.round(S.dur * 1000)}-${S.vw}x${S.vh}`;      // identifies this video for the cache and for recipes
+      $('start').max = $('end').max = S.dur.toFixed(2);            // From / to / fps / max frames are kept as you set them
+      if (parseFloat($('start').value) >= S.dur) $('start').value = 0;
+      if (parseFloat($('end').value) > S.dur) $('end').value = '';
+      $('end').placeholder = 'end (' + S.dur.toFixed(1) + ')';
+      if (S.fitOn) applyFit();
       $('vinfo').innerHTML = `<b>${S.name.replace(/</g, '&lt;')}</b><br>${S.vw} × ${S.vh} · ${fmtDur(S.dur)} (${S.dur.toFixed(1)} s)`;
       if (!$('tText').value.trim()) $('tText').value = S.name.replace(/[_-]+/g, ' ');
       if (S.locked) setLocked(false);
       $('drop').hidden = true; $('btnExtract').disabled = false;
       setStatus('');
-      extract();
+      if (S.recipe) {                                                   // a recipe was opened first: use it with this video
+        const v = S.recipe.video;
+        if (v.fp === S.fp || confirm(`This video isn’t the one the recipe was made from (“${v.name}”, ${(v.size / 1048576).toFixed(0)} MB, ${fmtDur(v.dur)}). Use the recipe anyway?`)) { await applyRecipe(); return; }
+        S.recipe = null;
+      }
+      if ($('autoPull').checked) extract(); else { markStale(); setStatus('Video loaded. Press “Pull frames” when the settings are right.'); }
     };
     vid.src = S.url;
   }
@@ -353,6 +416,7 @@
     if (!f) return;
     try {
       const p = JSON.parse(await f.text());
+      if (p.app === 'video-printer-recipe') { openRecipe(p); return; }
       if (p.app !== 'video-printer' || !Array.isArray(p.frames) || !p.frames.length) throw new Error('not a Video Printer file');
       const dec = (it) => {
         if (!it) return null;
@@ -364,7 +428,7 @@
       const frames = p.frames.map(dec), head = dec(p.head), tail = dec(p.tail);
       if (S.url) { URL.revokeObjectURL(S.url); S.url = null; }
       for (const [id, v] of Object.entries(p.settings || {})) { const e = $(id); if (!e || e.closest('#darkness')) continue; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; }
-      Object.assign(S, { name: p.name || 'video', dur: p.dur || 0, step: p.step || 1, raw: [], hist: null, frames, head, tail, stale: false, dirty: false, sel: Math.floor(frames.length / 2), pvSel: -2 });
+      Object.assign(S, { name: p.name || 'video', dur: p.dur || 0, step: p.step || 1, raw: [], hist: null, frames, head, tail, stale: false, dirty: false, sel: Math.floor(frames.length / 2), pvSel: -2, removed: [] });
       $('btnExtract').classList.remove('stale'); $('xstat').textContent = '';
       $('vinfo').innerHTML = `<b>${S.name.replace(/</g, '&lt;')}</b><br>Opened from a saved file: ${frames.length} frames. The pictures are fixed; the title, end note, order and cuts can still change. Load the video again to change the rest.`;
       $('drop').hidden = true; showVals(); $('partMm').disabled = $('noCuts').checked;
@@ -386,43 +450,176 @@
   const toBlob = (cv) => new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.93));
 
   function frameTimes() {
-    const fps = clamp(num('fps', 1), 0.05, 30), start = clamp(num('start', 0), 0, S.dur), end = clamp(num('end', S.dur), start, S.dur);
+    const fps = clamp(num('fps', 1), 0.01, 30), start = startTime(), end = Math.max(start, endTime());
     const max = clamp(Math.round(num('maxFrames', 120)), 1, 2000), times = [];
     for (let i = 0; times.length < max; i++) { const t = start + i / fps; if (t > end + 1e-6) break; times.push(Math.min(t, Math.max(0, S.dur - 0.04))); }
     if (!times.length) times.push(Math.min(start, Math.max(0, S.dur - 0.04)));
     return { times, step: 1 / fps, fps, start, end, max };
   }
 
+  // ---------- browser cache of pulled frames (IndexedDB: one record per video + moment) ----------
+  let idb = null;
+  const cacheOn = () => !!idb && $('cacheOn').checked;
+  const idbReq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const fpRange = (fp) => IDBKeyRange.bound([fp, -Infinity], [fp, Infinity]);
+  function idbOpen() {
+    return new Promise((res) => {
+      try {
+        const r = indexedDB.open('video-printer-cache', 1);
+        r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('frames', { keyPath: ['fp', 'ms'] }); d.createObjectStore('videos', { keyPath: 'fp' }); };
+        r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+      } catch { res(null); }
+    });
+  }
+  async function cacheGet(fp, ms) { try { return await idbReq(idb.transaction('frames').objectStore('frames').get([fp, ms])); } catch { return null; } }
+  async function cachePut(rec) {
+    try { await idbReq(idb.transaction('frames', 'readwrite').objectStore('frames').put(rec)); return true; }
+    catch (err) { if (err && err.name === 'QuotaExceededError') { $('cacheOn').checked = false; setStatus('The browser’s storage is full, so frames are no longer being cached. Remove some below.', 'error'); } return false; }
+  }
+  async function cacheMeta() {                                         // count and size of this video's cached frames
+    try {
+      let count = 0, bytes = 0;
+      await new Promise((res, rej) => {
+        const c = idb.transaction('frames').objectStore('frames').openCursor(fpRange(S.fp));
+        c.onsuccess = () => { const cur = c.result; if (cur) { count++; bytes += cur.value.blob.size; cur.continue(); } else res(); }; c.onerror = () => rej(c.error);
+      });
+      await idbReq(idb.transaction('videos', 'readwrite').objectStore('videos').put({ fp: S.fp, name: S.name, size: S.fileSize, dur: S.dur, vw: S.vw, vh: S.vh, count, bytes, updated: Date.now() }));
+    } catch {}
+    renderCacheList();
+  }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mb = (n) => n >= 1e8 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
+  async function renderCacheList() {
+    const box = $('cacheList');
+    if (!idb) { box.textContent = 'This browser is not allowing page storage here, so nothing can be cached.'; return; }
+    let rows = [];
+    try { rows = await idbReq(idb.transaction('videos').objectStore('videos').getAll()); } catch {}
+    rows = rows.filter((r) => r.count > 0).sort((a, b) => b.updated - a.updated);
+    let quota = '';
+    try { const e = await navigator.storage.estimate(); quota = ` Browser storage in use by this site: ${mb(e.usage)} of about ${mb(e.quota)}.`; } catch {}
+    box.innerHTML = rows.length
+      ? rows.map((r) => `<div class="crow${r.fp === S.fp ? ' cur' : ''}"><span><b>${esc(r.name)}</b>${r.fp === S.fp ? ' (loaded)' : ''}<br>${r.count} frames · ${mb(r.bytes)} · ${fmtDur(r.dur)} video</span><button type="button" data-rm="${esc(r.fp)}">Remove</button></div>`).join('') + `<div class="hint">${quota}</div>`
+      : 'Nothing cached yet.' + (quota ? `<div class="hint">${quota}</div>` : '');
+    $('btnCacheClear').disabled = !rows.length;
+  }
+  async function cacheRemove(fp) {
+    if (!idb) return;
+    const tx = idb.transaction(['frames', 'videos'], 'readwrite');
+    if (fp) { tx.objectStore('frames').delete(fpRange(fp)); tx.objectStore('videos').delete(fp); }
+    else { tx.objectStore('frames').clear(); tx.objectStore('videos').clear(); }
+    await new Promise((res) => { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
+    renderCacheList();
+  }
+  $('cacheList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    const row = b.closest('.crow').querySelector('b').textContent;
+    if (confirm(`Remove the cached frames for “${row}”? Your video and save files are not touched; frames are simply pulled from the video again next time.`)) await cacheRemove(b.dataset.rm);
+  });
+  $('btnCacheClear').onclick = async () => { if (confirm('Remove every cached frame for every video? Your videos and save files are not touched.')) await cacheRemove(null); };
+
+  // a 64-pixel-wide copy of the current video frame as a brightness histogram (for the whole-video auto levels)
+  function thumbHist() {
+    const tw = 64, thh = Math.max(1, Math.round(64 * S.vh / S.vw)), cv = document.createElement('canvas'); cv.width = tw; cv.height = thh;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(vid, 0, 0, tw, thh);
+    const px = g.getImageData(0, 0, tw, thh).data, h = new Uint32Array(256);
+    for (let p = 0; p < px.length; p += 4) h[Math.round(0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2])]++;
+    return h;
+  }
+
+  // items: [{t, n, cap}] -> the frames as JPEGs (from the cache when they are there, else from the video) and the combined histogram
+  async function pullList(items) {
+    const sc = Math.min(1, RAW_W / S.vw), w = Math.round(S.vw * sc), h = Math.round(S.vh * sc);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    const raw = [], hist = new Uint32Array(256); let hits = 0;
+    for (let i = 0; i < items.length; i++) {
+      if (stop) break;
+      const it = items[i], ms = Math.round(it.t * 1000);
+      let blob = null, hh = null;
+      if (cacheOn()) { const rec = await cacheGet(S.fp, ms); if (rec) { blob = rec.blob; hh = rec.h; hits++; } }
+      setStatus(`Pulling frame ${i + 1} of ${items.length}…` + (hits ? ` (${hits} from the cache)` : ''));
+      if (!blob) {
+        await seek(it.t); g.drawImage(vid, 0, 0, w, h);
+        blob = await toBlob(cv); hh = thumbHist();
+        if (cacheOn()) await cachePut({ fp: S.fp, ms, blob, h: hh });
+      }
+      for (let k = 0; k < 256; k++) hist[k] += hh[k];
+      raw.push({ t: it.t, n: it.n, cap: it.cap || '', blob });
+    }
+    if (cacheOn() && raw.length) await cacheMeta();
+    return { raw, hist, hits };
+  }
+
   async function extract() {
     if (!S.dur || busy) return;
     const { times, step } = frameTimes();
     setBusy(true); stop = false;
-    const sc = Math.min(1, RAW_W / S.vw), w = Math.round(S.vw * sc), h = Math.round(S.vh * sc);
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d', { willReadFrequently: true });
-    const th = document.createElement('canvas'), tw = 64, thh = Math.max(1, Math.round(64 * S.vh / S.vw)); th.width = tw; th.height = thh;
-    const tg = th.getContext('2d', { willReadFrequently: true });
-    const raw = [], hist = new Uint32Array(256);
-    try {
-      for (let i = 0; i < times.length; i++) {
-        if (stop) break;
-        setStatus(`Pulling frame ${i + 1} of ${times.length}…`);
-        await seek(times[i]);
-        g.drawImage(vid, 0, 0, w, h);
-        raw.push({ t: times[i], n: i + 1, cap: '', blob: await toBlob(cv) });
-        tg.drawImage(vid, 0, 0, tw, thh);
-        const px = tg.getImageData(0, 0, tw, thh).data;
-        for (let p = 0; p < px.length; p += 4) hist[Math.round(0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2])]++;
-      }
-    } catch (err) { setStatus('Pulling frames failed: ' + err.message, 'error'); }
+    let res = { raw: [], hist: null, hits: 0 };
+    try { res = await pullList(times.map((t, i) => ({ t, n: i + 1 }))); }
+    catch (err) { setStatus('Pulling frames failed: ' + err.message, 'error'); }
     setBusy(false);
+    const raw = res.raw;
     if (!raw.length) return;
-    S.raw = raw; S.hist = hist; S.step = step; S.stale = false; S.dirty = false; S.sel = -1; S.pvSel = -2;
+    S.raw = raw; S.hist = res.hist; S.step = step; S.stale = false; S.dirty = false; S.sel = -1; S.pvSel = -2; S.removed = [];
     $('btnExtract').classList.remove('stale');
     setStatus(stop ? `Stopped after ${raw.length} frames.` : '');
-    $('xstat').textContent = `${raw.length} frames pulled`;
+    $('xstat').textContent = `${raw.length} frames pulled` + (res.hits ? ` (${res.hits} from the cache)` : '');
     want |= 3; clearTimeout(timer); run();
   }
+
+  // ---------- recipe: settings + frame times + removed frames + captions, no pictures ----------
+  const RECIPE_SKIP = new Set(['capText', 'cacheOn']);
+  async function saveRecipe() {
+    if (!S.raw.length || S.locked) return;
+    const settings = {};
+    for (const e of $('panel').querySelectorAll('input[id], select[id], textarea[id]')) if (!RECIPE_SKIP.has(e.id) && !e.closest('#darkness')) settings[e.id] = e.type === 'checkbox' ? e.checked : e.value;
+    const frame = (r) => ({ n: r.n, t: r.t, cap: r.cap || '' });
+    const recipe = { app: 'video-printer-recipe', version: 1, video: { name: S.name, size: S.fileSize, dur: S.dur, vw: S.vw, vh: S.vh, fp: S.fp },
+      settings, step: S.step, sel: S.sel, frames: S.raw.map(frame), removed: S.removed.map((x) => frame(x.raw)) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(recipe)], { type: 'application/json' }));
+    a.download = (S.name || 'video').replace(/[^\w-]+/g, '_') + '.videorecipe.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setStatus(`Recipe saved (${(JSON.stringify(recipe).length / 1024).toFixed(0)} KB). Open it with “Open saved…”, then load the same video.`, 'ok');
+  }
+  $('btnRecipe').onclick = saveRecipe;
+
+  function openRecipe(p) {
+    if (!p.video || !Array.isArray(p.frames) || !p.frames.length) throw new Error('the recipe has no frames');
+    S.recipe = p;
+    const v = p.video;
+    if (S.dur) {
+      if (v.fp === S.fp || confirm(`The loaded video isn’t the one the recipe was made from (“${v.name}”, ${(v.size / 1048576).toFixed(0)} MB, ${fmtDur(v.dur)}). Use the recipe anyway?`)) applyRecipe(); else S.recipe = null;
+      return;
+    }
+    $('vinfo').innerHTML = `Recipe opened: ${p.frames.length} frames. Now load the video it was made from: <b>${esc(v.name)}</b> (${(v.size / 1048576).toFixed(0)} MB, ${fmtDur(v.dur)}).`;
+    setStatus('Recipe opened. Now load its video.', 'ok');
+  }
+
+  async function applyRecipe() {
+    const p = S.recipe; S.recipe = null;
+    for (const [id, val] of Object.entries(p.settings || {})) {
+      const e = $(id); if (!e || RECIPE_SKIP.has(id) || e.closest('#darkness')) continue;
+      if (e.type === 'checkbox') e.checked = !!val; else e.value = val;
+    }
+    S.fitOn = false; showVals(); $('partMm').disabled = $('noCuts').checked;
+    const kept = p.frames, rem = p.removed || [];
+    setBusy(true); stop = false;
+    let res;
+    try { res = await pullList([...kept, ...rem]); } catch (err) { setBusy(false); setStatus('Could not pull the recipe’s frames: ' + err.message, 'error'); return; }
+    setBusy(false);
+    if (stop || res.raw.length !== kept.length + rem.length) { setStatus('Stopped before all the recipe’s frames were pulled.', 'error'); return; }
+    S.raw = res.raw.slice(0, kept.length); S.hist = res.hist; S.step = p.step || 1; S.stale = false; S.dirty = false;
+    S.sel = Number.isInteger(p.sel) && p.sel >= 0 && p.sel < kept.length ? p.sel : -1; S.pvSel = -2;
+    S.removed = res.raw.slice(kept.length).map((r) => ({ raw: r, frame: null }));
+    $('btnExtract').classList.remove('stale'); $('xstat').textContent = `${kept.length} frames from the recipe` + (res.hits ? ` (${res.hits} from the cache)` : '');
+    want |= 3; clearTimeout(timer); await run();
+    const c = cfg(), lut = makeLut(c, S.hist, S.hist.reduce((a, b) => a + b, 0));
+    for (const x of S.removed) x.frame = await renderFrame(x.raw, c, lut);   // so Restore removed can bring them back
+    updateButtons(); setStatus(`Opened the recipe: ${kept.length} frames${res.hits ? `, ${res.hits} of ${res.raw.length} from the cache` : ''}.`, 'ok');
+  }
+
   $('btnExtract').onclick = extract;
 
   // ---------- turning frames into 1-bit slots ----------
@@ -655,7 +852,7 @@
     $('fsPrev').hidden = !it;
     if (!it) return;
     $('pvBox').replaceChildren(bitmapCanvas(it));
-    $('pvLabel').textContent = `Frame ${it.n} of ${S.frames.length} · ${fmtT(it.t, S.step)}`;
+    $('pvLabel').textContent = `Frame ${S.sel + 1} of ${S.frames.length}${it.n !== S.sel + 1 ? ' (#' + it.n + ')' : ''} · ${fmtT(it.t, S.step)}`;
     if (S.pvSel !== S.sel) { $('capText').value = (S.raw[S.sel] && S.raw[S.sel].cap) || ''; S.pvSel = S.sel; }
     $('pvPrev').disabled = S.sel <= 0; $('pvNext').disabled = S.sel >= S.frames.length - 1;
   }
@@ -664,6 +861,40 @@
     if (!S.raw[S.sel]) return;
     S.raw[S.sel].cap = $('capText').value; schedule(4);
   });
+  // nudge: grab this frame again from a slightly different moment of the video
+  async function nudge(dir) {
+    const i = S.sel, r = S.raw[i];
+    if (!r || busy || S.locked || S.grabbing || !vid.src) return;
+    const t = clamp(r.t + dir * Math.max(0.01, num('nudgeS', 0.5)), 0, Math.max(0, S.dur - 0.04));
+    if (Math.abs(t - r.t) < 1e-6) return;
+    S.grabbing = true; setStatus('Grabbing the frame…');
+    try {
+      const sc = Math.min(1, RAW_W / S.vw), cv = document.createElement('canvas'); cv.width = Math.round(S.vw * sc); cv.height = Math.round(S.vh * sc);
+      await seek(t); cv.getContext('2d').drawImage(vid, 0, 0, cv.width, cv.height);
+      r.blob = await toBlob(cv); r.t = t;
+      if (cacheOn() && S.fp) { const hh = thumbHist(); if (await cachePut({ fp: S.fp, ms: Math.round(t * 1000), blob: r.blob, h: hh })) cacheMeta(); }
+    } catch (err) { setStatus('Could not grab that frame: ' + err.message, 'error'); S.grabbing = false; return; }
+    S.grabbing = false; setStatus('');
+    want |= 4; clearTimeout(timer); run();
+  }
+  $('btnNudgeBack').onclick = () => nudge(-1);
+  $('btnNudgeFwd').onclick = () => nudge(1);
+
+  // remove: take the frame out (kept so Restore can put it back where it was)
+  $('btnRemove').onclick = () => {
+    if (S.locked || S.frames.length <= 1 || !S.raw[S.sel]) return;
+    const i = S.sel;
+    S.removed.push({ raw: S.raw[i], frame: S.frames[i] }); S.raw.splice(i, 1); S.frames.splice(i, 1);
+    S.sel = Math.min(i, S.frames.length - 1); S.pvSel = -2;
+    want |= 2; clearTimeout(timer); run();
+  };
+  $('btnRestore').onclick = () => {
+    const x = S.removed.pop();
+    if (!x || S.locked) return;
+    let k = S.raw.findIndex((r) => r.n > x.raw.n); if (k < 0) k = S.raw.length;
+    S.raw.splice(k, 0, x.raw); S.frames.splice(k, 0, x.frame); S.sel = k; S.pvSel = -2;
+    want |= 6; clearTimeout(timer); run();                           // 4 redraws it with the current look
+  };
   $('btnApply').onclick = () => { want |= 1; clearTimeout(timer); run(); };
   async function ensureApplied() {                                    // never print, save or download a strip that is part-old
     if (S.dirty) want |= 1;
@@ -788,6 +1019,9 @@
   };
 
   function updateButtons() {
+    $('btnRemove').disabled = busy || S.locked || S.frames.length <= 1;
+    $('btnRestore').disabled = busy || S.locked || !S.removed.length; $('btnRestore').textContent = S.removed.length ? `Restore removed (${S.removed.length})` : 'Restore removed';
+    $('btnRecipe').disabled = busy || S.locked || !S.raw.length;
     $('btnApply').disabled = busy || S.rendering || !S.dirty; $('btnApply').classList.toggle('stale', S.dirty);
     $('applyNote').textContent = S.dirty ? 'Other frames still show the old look.' : '';
     $('strip').classList.toggle('stale', S.dirty);
@@ -843,6 +1077,37 @@
       chip.textContent = 'Print server not running (open via http://localhost:8765/video-printer/)'; chip.dataset.kind = 'warn';
     }
   }
+  // ---------- remember the settings between visits ----------
+  // Everything in the panel except things that belong to one video or one frame (the from / to times, the title text, captions).
+  const SET_KEY = 'video-printer-v2-settings', SKIP = new Set(['start', 'end', 'tText', 'tSub', 'capText', 'capList']);
+  function saveSettings() {
+    try {
+      const v = {};
+      for (const e of $('panel').querySelectorAll('input[id], select[id], textarea[id]')) if (!SKIP.has(e.id) && !e.closest('#darkness')) v[e.id] = e.type === 'checkbox' ? e.checked : e.value;
+      localStorage.setItem(SET_KEY, JSON.stringify({ v, fitOn: !!S.fitOn }));
+    } catch {}
+  }
+  function restoreSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SET_KEY) || 'null');
+      if (!saved) return;
+      for (const [id, val] of Object.entries(saved.v || {})) {
+        const e = $(id); if (!e || SKIP.has(id) || e.closest('#darkness')) continue;
+        if (e.type === 'checkbox') e.checked = !!val; else e.value = val;
+      }
+      S.fitOn = !!saved.fitOn;
+      if (S.fitOn) $('fitNote').textContent = `Saved: when a video loads, frames per second will be set so the strip comes out about ${num('fitM', 40)} m long.`;
+      showVals(); $('partMm').disabled = $('noCuts').checked;
+    } catch {}
+  }
+  let saveTimer = null;
+  $('panel').addEventListener('input', () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveSettings, 300); });
+  $('btnFit').addEventListener('click', saveSettings);
+  $('fpsPresets').addEventListener('click', () => setTimeout(saveSettings, 0));
+  $('btnReset').onclick = () => { if (confirm('Forget the remembered settings and start again from the defaults?')) { try { localStorage.removeItem(SET_KEY); } catch {} location.reload(); } };
+  restoreSettings();
+  idbOpen().then((d) => { idb = d; renderCacheList(); });
+
   checkPrinter(); setInterval(checkPrinter, 10000);
   want = 2; run();
 })();

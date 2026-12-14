@@ -109,7 +109,11 @@
     #tileWrap.on { display: flex; }
     #tileWrap .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px #0006; }
     #tileWrap header { border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
-    #tileWrap .body { display: flex; gap: 20px; padding: 14px 16px 16px; flex-wrap: wrap; }
+    #tileWrap .body { display: flex; gap: 20px; padding: 14px 16px 16px; flex-wrap: nowrap; }
+    #tileWrap .tdLeft { flex: 1 1 0; min-width: 0; }
+    #tileWrap .tdRight { flex: 0 0 260px; }
+    #tdCanvas { max-width: 100%; height: auto; }
+    @media (max-width: 640px) { #tileWrap .body { flex-wrap: wrap; } #tileWrap .tdRight { flex-basis: auto; } }
     #tdCanvas { image-rendering: pixelated; cursor: crosshair; touch-action: none; border: 1px solid var(--line-strong); background: #fff; display: block; margin-bottom: 8px; }
     #tdPreview { border: 1px solid var(--line-strong); background: #fff; display: block; margin-bottom: 8px; image-rendering: pixelated; }
     .tdLeft, .tdRight { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
@@ -2821,7 +2825,23 @@
   $('snapOn').checked = store.get('poster-studio-snap', true);
   $('snapOn').onchange = () => store.set('poster-studio-snap', $('snapOn').checked);
 
+  // with Wrap on, a pattern only meets itself across the seam if its repeat divides the page size
+  function seamNote() {
+    const base = 'Anything that leaves one edge comes back on the opposite edge, so the page tiles with no seam. Turn on Repeat view (below) to see it.';
+    if (!doc.wrap) return base;
+    const bad = new Set(), chk = (name, kind, cell, sc) => {
+      const T = kind.startsWith('t:') ? tileOf(kind.slice(2)) : null, k = Math.max(1, cell | 0) * (sc || 1);
+      for (const [pw, pd] of [[(T ? T.w : 8) * k, doc.w], [(T ? T.h : 8) * k, doc.h]]) { const r = pd / pw; if (Math.abs(r - Math.round(r)) * pw > 0.5) bad.add(name); }
+    };
+    for (const l of doc.layers) {
+      if (!l.visible) continue;
+      if (patOn(l)) chk(l.name || l.type, l.pat.kind, l.pat.cell, l.scale);
+      if (l.strokes) for (const st of l.strokes) if (st.br && st.br.t === 'pat') { const d = defOf(st.br.id); if (d && d.kind) chk(l.name || 'Drawing', d.kind, st.br.cell, l.scale); }
+    }
+    return base + (bad.size ? ' ⚠ The pattern on ' + [...bad].slice(0, 3).join(', ') + ' will show a break at the seam: make the pattern repeat divide the page size evenly (change its cell size or the page size).' : '');
+  }
   function updateInfo() {
+    $('wrapHint').textContent = seamNote();
     const mm = v => Math.round(v / dotsPerMm() * 10) / 10;
     $('docInfo').textContent = `${mm(doc.w)} × ${mm(doc.h)} mm · ${doc.w} × ${doc.h} dots at ${DPI} dpi`;
     $('docStats').textContent = `Every ink is a separate black-and-white master of ${doc.w} × ${doc.h} dots (${DPI} dpi).`;
@@ -2942,8 +2962,10 @@
       if ($('exPreview').checked) files.push({ name: 'poster-preview.png', data: new Uint8Array(await (await toBlob(composeInto(document.createElement('canvas'), tiled ? tl.w : doc.w, tiled ? tl.h : doc.h, mixed))).arrayBuffer()) });
       if ($('exThermal').checked) {
         const th = renderThermal(thermalOpts.width, thermalOpts.dither), kk = thermalOpts.width;
-        files.push({ name: `poster-thermal-${kk}.png`, data: new Uint8Array(await (await toBlob(th.black)).arrayBuffer()) });
-        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour.png`, data: new Uint8Array(await (await toBlob(thermalOpts.style === 'tinted' ? th.tint : th.col)).arrayBuffer()) });
+        // on a tiled sheet the thermal picture repeats too: the same number across and down, each tile at the thermal width
+        const rep = c => { if (!tiled) return c; const o = document.createElement('canvas'), nx = tl.cols, ny = Math.max(1, Math.round(tl.h / (doc.h * tl.sc))); if (nx * c.width * ny * c.height > 60e6) throw new Error('the tiled thermal picture is too big'); o.width = nx * c.width; o.height = ny * c.height; const g = o.getContext('2d'); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g.drawImage(c, i * c.width, j * c.height); return o; };
+        files.push({ name: `poster-thermal-${kk}${tiled ? '-tiled' : ''}.png`, data: new Uint8Array(await (await toBlob(rep(th.black))).arrayBuffer()) });
+        if ($('exThermalCol').checked) files.push({ name: `poster-thermal-${kk}-colour${tiled ? '-tiled' : ''}.png`, data: new Uint8Array(await (await toBlob(rep(thermalOpts.style === 'tinted' ? th.tint : th.col))).arrayBuffer()) });
       }
       if ($('exSeps').checked) for (const [i, [k, c]] of seps.entries()) files.push({ name: `poster-${String(i + 1).padStart(2, '0')}-${slug(INKS[k].name)}.png`, data: new Uint8Array(await (await toBlob(c)).arrayBuffer()) });
       if ($('exPdf').checked) files.push({ name: 'poster-separations.pdf', data: new Uint8Array(await (await makePdf(seps.map(x => x[1]))).arrayBuffer()) });

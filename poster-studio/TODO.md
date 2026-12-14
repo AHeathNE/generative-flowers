@@ -11,10 +11,7 @@
 
 ## Not built
 - Pattern maker: tiles limited to 64 px; no "save this design as a pattern" or import from an image
-- Pattern-maker layout stacks into one column in narrow windows
 - A photo can use only one split
 - White shapes do not knock out other inks
-- Warn when pattern size does not divide the page size across a wrap seam
-- Thermal PNG exports the single design, not the tiled sheet
 - Half-drop repeats (grid only for now)
 - Update the tracker with the colour dots, greyness slider and the commits
